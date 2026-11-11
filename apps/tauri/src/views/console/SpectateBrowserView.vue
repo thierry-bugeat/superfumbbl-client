@@ -17,6 +17,7 @@ import {
 } from '../../game/liveGames';
 import { competitionNameCache as competitionNames, liveHideScores as hideScores, livePaneState as paneState, resolveCompetitionNames } from '../../game/liveGamesState';
 import { teamLogoUrl } from '../../game/teamLogos';
+import { openSpectate3d } from '../../game/spectate3dSession';
 import { $t, t, terms, useLiveSet } from '../../i18n';
 /** i18n live-switch registrations owned by this component (released on unmount; src/i18n LIVE-SWITCH POLICY). */
 const liveSetHere = useLiveSet();
@@ -69,6 +70,9 @@ let forkPollTimer: ReturnType<typeof setInterval> | null = null;
  *  global settings.activeServerTarget — App.vue's openSpectateGame connects with settings.url as-is,
  *  and this view's own section selector no longer keeps that setting in sync (see spectateSection
  *  above), so the action that actually needs the target must set it. This list is FUMBBL-only. */
+function spectate3d(gameId: number): void {
+  openSpectate3d(gameId, settings.coach.trim(), settings.language, settings.blockDiceSurface, settings.blockDiceFamily, true);
+}
 function spectate(gameId: number): void {
   applyServerTarget('fumbbl');
   emit('spectate', gameId);
@@ -490,6 +494,10 @@ onBeforeUnmount(() => {
                     :disabled="!row.watch" :aria-label="`${$t('lmBlades.spectate.spectate')}: ${row.teams[0].name} / ${row.teams[1].name}`" @click="row.watch?.()">
                     <template v-if="modern">{{ $t('lmBlades.spectate.spectate') }}</template><DisplayCaps v-else :text="$t('lmBlades.spectate.spectate')" />
                   </button>
+                  <button v-if="settings.experimentalFeatures && row.watch" :class="modern ? 'sf-btn small' : 'bevel'" type="button" data-testid="spectate-3d"
+                    :aria-label="`${$t('spectateBrowser.gameList.spectate3d')}: ${row.teams[0].name} / ${row.teams[1].name}`" @click="spectate3d(row.id)">
+                    <template v-if="modern">{{ $t('spectateBrowser.gameList.spectate3d') }}</template><DisplayCaps v-else :text="$t('spectateBrowser.gameList.spectate3d')" />
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -586,7 +594,8 @@ onBeforeUnmount(() => {
 .lg-table .c-score { width: 96px; text-align: center; }
 .lg-table .c-away { text-align: right; }
 .lg-table .c-stage { width: 104px; }
-.lg-table .c-watch { width: 160px; text-align: right; }
+.lg-table .c-watch { width: 240px; text-align: right; }
+.lg-table .c-watch button + button { margin-left: 6px; }
 .lg-sort { padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: inherit; text-transform: inherit; cursor: pointer; }
 .lg-sort:hover:not(:disabled) { color: var(--lg-text); }
 .lg-sort:disabled { cursor: default; }
