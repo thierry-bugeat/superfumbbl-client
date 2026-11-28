@@ -107,8 +107,4 @@ async function boot() {
   app.mount('#app');
 }
 
-void boot().catch((error: unknown) => {
-  console.error(error);
-  const label = document.querySelector('#boot-label');
-  if (label) label.textContent = error instanceof Error ? error.message : String(error);
-});
+void boot();
