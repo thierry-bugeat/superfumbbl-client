@@ -1,7 +1,14 @@
 import soundEventIds from '../../game/soundEventIds.json';
 import type { ReplayCommand } from '../../game/replay/replayController';
-import { playSound, setSoundWeather } from '../../game/sounds';
 import { throwCue } from './throws';
+
+type Sounds = typeof import('../../game/sounds');
+let soundPlayback: Sounds | null = null;
+
+/** Appelé une fois la scène affichée : le catalogue sonore n'est pas utile au premier terrain. */
+export function preloadActionSounds(): void {
+  void import('../../game/sounds').then((loaded) => { soundPlayback = loaded; });
+}
 
 const KNOWN_SOUNDS = new Set<string>(soundEventIds);
 
@@ -30,8 +37,9 @@ export function silencePendingActionSounds(): void {
  * coup d'envoi, l'explosion, le touchdown. Un saut n'en joue aucun.
  */
 export function playActionSounds(command: ReplayCommand | null, weather: string | null | undefined, jumped: boolean): void {
-  setSoundWeather(weather);
   silencePendingActionSounds();
+  if (!soundPlayback) return;
+  soundPlayback.setSoundWeather(weather);
   if (jumped || !command) return;
   const played = new Set<string>();
   const wire = typeof command.sound === 'string' ? command.sound : '';
@@ -41,13 +49,13 @@ export function playActionSounds(command: ReplayCommand | null, weather: string 
 
 /** Le même sting que la bannière de turnover du client 2D. */
 export function playTurnoverSound(): void {
-  playSound('sad_trombone');
+  soundPlayback?.playSound('sad_trombone');
 }
 
 function hear(id: string, played: Set<string>): void {
   if (played.has(id) || !KNOWN_SOUNDS.has(id)) return;
   played.add(id);
-  playSound(id);
+  soundPlayback?.playSound(id);
 }
 
 function clientSounds(command: ReplayCommand): string[] {
@@ -65,7 +73,7 @@ function clientSounds(command: ReplayCommand): string[] {
   if (type === 'kick') sounds.push('kick');
   if (type === 'trickster') {
     sounds.push('hypno');
-    blunderTimer = window.setTimeout(() => playSound('blunder'), 600);
+    blunderTimer = window.setTimeout(() => soundPlayback?.playSound('blunder'), 600);
   }
 
   for (const report of reportsOf(command)) {

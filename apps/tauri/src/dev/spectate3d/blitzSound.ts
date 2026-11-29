@@ -1,5 +1,8 @@
 import type { GameJson } from '@fumbbl40k/ffb-protocol';
-import { settings } from '../../game/settings';
+import { readSettingsBlob } from './liveCredentials';
+
+/** Même défaut que les réglages 2D quand la clé n'est pas dans le blob. */
+const DEFAULT_SOUND_VOLUME = 20;
 
 const SOUND_URLS = import.meta.glob('../../assets/sounds/blitz-*.ogg', {
   eager: true,
@@ -54,7 +57,9 @@ function blitzPlayerId(game: GameJson | null): string {
 }
 
 function userVolume(): number {
-  return Math.max(0, Math.min(100, settings.soundVolume)) / 100;
+  const raw = readSettingsBlob().soundVolume;
+  const volume = typeof raw === 'number' && Number.isFinite(raw) ? raw : DEFAULT_SOUND_VOLUME;
+  return Math.max(0, Math.min(100, volume)) / 100;
 }
 
 function startThunder(): void {
