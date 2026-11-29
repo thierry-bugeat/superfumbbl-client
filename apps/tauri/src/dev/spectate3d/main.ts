@@ -1,5 +1,6 @@
 import { d6FaceUrl, isD6FaceValue } from '@fumbbl40k/ffb-pitch/src/d6';
-import { MOVE_SQUARE_MS, Pitch3D, injuryRevealMs, noteActingSide, setWalkSheets, type PitchDiagnostics } from '@fumbbl40k/ffb-pitch3d';
+import { Pitch3D, injuryRevealMs, noteActingSide, setWalkSheets, type PitchDiagnostics } from '@fumbbl40k/ffb-pitch3d';
+import { STEP_MS, createLiveFollow } from './liveFollow';
 import type { GameJson, TeamJson, TurnDataJson } from '@fumbbl40k/ffb-protocol';
 import { terms } from '../../i18n/terms';
 import { crestDataUrl } from '../../game/teamCrests';
@@ -1008,7 +1009,7 @@ async function show(): Promise<void> {
     );
   }
   pitch.present(state, jumped);
-  if (!jumped && (playing || followingLive)) seedUpcomingStep();
+  if (!jumped && (playing || liveFollow.following())) seedUpcomingStep();
   launchThrow(command, jumped);
   launchExplosion(command, jumped);
   playActionSounds(command, state.fieldModel?.weather, jumped);
@@ -1109,13 +1110,6 @@ function step(next: number): void {
 }
 
 const playButton = document.querySelector<HTMLButtonElement>('#play');
-/** Durée d'une commande à l'écran. C'est aussi la durée d'une case : la suivante part sans arrêt. */
-const STEP_MS = MOVE_SQUARE_MS;
-/**
- * La case d'après est accrochée avant le pied posé. Le direct peut livrer
- * cette case pendant l'attente : on réessaie un peu avant l'échéance.
- */
-const CHAIN_LEAD_MS = 80;
 let playing = false;
 let playTimer = 0;
 let playGeneration = 0;
@@ -1206,22 +1200,17 @@ function stepTeamTurn(direction: -1 | 1): void {
   step(prior[prior.length - 1] ?? 0);
 }
 
-const LIVE_CATCHUP_LIMIT = 24;
 let liveGameId = 0;
 let liveCoach = '';
 let liveOpen = false;
 let spectateMode = false;
-let followingLive = false;
-let followGeneration = 0;
 /** Socket spectateur : le serveur pousse chaque commande, rien n'est jamais re-téléchargé pour suivre. */
 let liveSocket: LiveSpectator | null = null;
 /** Un premier instantané a déjà été présenté : une reprise ne rejoue pas la séquence d'ouverture. */
 let liveRunning = false;
-let catchingUp = false;
 
 function stopFollowingLive(): void {
-  followingLive = false;
-  followGeneration += 1;
+  liveFollow.stop();
   paintLiveButton();
 }
 
@@ -1230,10 +1219,9 @@ function startFollowingLive(): void {
     paintLiveButton();
     return;
   }
-  followingLive = true;
+  liveFollow.start();
   paintLiveButton();
   if (shownGame) paintTurnClock(shownGame, shownCommand, index === 0);
-  void runCatchUp();
 }
 
 function paintLiveButton(): void {
@@ -1242,28 +1230,13 @@ function paintLiveButton(): void {
   const visible = spectateMode && liveOpen;
   button.hidden = !visible;
   if (!visible) return;
-  const onAir = followingLive;
+  const onAir = liveFollow.following();
   button.setAttribute('aria-pressed', onAir ? 'true' : 'false');
   const label = t(onAir ? 'spectate3d.transport.live' : 'spectate3d.transport.backToLive');
   button.title = label;
   button.setAttribute('aria-label', label);
   const text = button.querySelector<HTMLElement>('.live-label');
   if (text) text.textContent = label;
-}
-
-/** Une seule boucle de rattrapage à la fois : les salves du socket arrivent plus vite qu'elle. */
-async function runCatchUp(): Promise<void> {
-  if (catchingUp) return;
-  catchingUp = true;
-  try {
-    await catchUp(followGeneration);
-  } finally {
-    catchingUp = false;
-  }
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => { window.setTimeout(resolve, ms); });
 }
 
 const STANDING_BASE = 0x01;
@@ -1308,48 +1281,31 @@ function seedUpcomingStep(): void {
   }
 }
 
-async function catchUp(generation: number): Promise<void> {
-  let due = performance.now();
-  while (timeline && generation === followGeneration && followingLive && !playing) {
-    const behind = timeline.length - 1 - index;
-    if (behind <= 0) return;
-    if (behind > LIVE_CATCHUP_LIMIT) {
-      index = timeline.length - 1;
-      await show();
-      return;
-    }
+const liveFollow = createLiveFollow({
+  behind: () => (timeline ? timeline.length - 1 - index : 0),
+  stepForward: async () => {
     index += 1;
     await show();
-    if (generation !== followGeneration || !followingLive || playing) return;
-    // Le serveur pousse les cases d'un déplacement en rafale. On les espace du pas de marche.
-    // La case d'après est déjà sur le trajet : arriver au centre ne coupe pas le pas.
-    due += STEP_MS;
-    const now = performance.now();
-    if (due <= now) {
-      due = now;
-      seedUpcomingStep();
-      continue;
-    }
-    const leadWait = due - CHAIN_LEAD_MS - now;
-    if (leadWait > 0) await delay(leadWait);
-    if (generation !== followGeneration || !followingLive || playing) return;
-    seedUpcomingStep();
-    const rest = due - performance.now();
-    if (rest > 0) await delay(rest);
-  }
-}
+  },
+  jumpToLatest: async () => {
+    if (!timeline) return;
+    index = timeline.length - 1;
+    await show();
+  },
+  isPlaying: () => playing,
+  seedUpcomingStep: () => seedUpcomingStep(),
+});
 
 /** Dernière action connue, puis suivi des commandes qui arrivent ensuite. */
 async function goToLatest(): Promise<void> {
-  followGeneration += 1;
-  const generation = followGeneration;
-  followingLive = false;
+  liveFollow.stop();
+  const generation = liveFollow.generation();
   setPlaying(false);
   // Le socket a déjà poussé tout ce qui s'est joué : il n'y a rien à aller chercher.
   if (!timeline) return;
   index = timeline.length - 1;
   await show();
-  if (generation !== followGeneration) return;
+  if (generation !== liveFollow.generation()) return;
   startFollowingLive();
 }
 
@@ -1370,14 +1326,14 @@ function openLiveSocket(gameId: number, search: URLSearchParams): Promise<boolea
     onCommands: onLiveCommands,
     onClock: (sample) => {
       liveElapsed = sample.turnTime;
-      if (followingLive && shownGame) paintTurnClock(shownGame, shownCommand, index === 0);
+      if (liveFollow.following() && shownGame) paintTurnClock(shownGame, shownCommand, index === 0);
     },
     onSpectators: (roster) => { pitch.setSpectators(roster); },
     onDown: (permanent) => {
       if (!permanent || !liveSocket) return;
       // Le socket ne reviendra pas : on coupe le direct au lieu de laisser croire qu'il suit.
       liveOpen = false;
-      followingLive = false;
+      liveFollow.setFollowing(false);
       closeLiveSocket();
       paintLiveButton();
       // Mort avant le premier instantané : il n'y a rien à l'écran, le replay prend le relais.
@@ -1428,10 +1384,10 @@ async function showDownloadedReplay(): Promise<void> {
  */
 async function rebaseOnLiveSnapshot(game: GameJson): Promise<void> {
   liveElapsed = readElapsedMs(game.turnTime);
-  const generation = ++followGeneration;
+  const generation = liveFollow.bump();
   timeline = ReplayTimeline.fromLiveSnapshot(game);
   liveOpen = game.finished == null;
-  followingLive = liveOpen;
+  liveFollow.setFollowing(liveOpen);
   index = 0;
   shownIndex = -1;
   setPlaying(false);
@@ -1440,7 +1396,7 @@ async function rebaseOnLiveSnapshot(game: GameJson): Promise<void> {
   // La base s'affiche d'abord. Ce qui arrive pendant reste dans le tampon du socket et sera
   // appliqué dessus ensuite, au lieu de courir contre cette première présentation.
   await show();
-  if (generation !== followGeneration) return;
+  if (generation !== liveFollow.generation()) return;
   armLiveSocket();
   startFollowingLive();
 }
@@ -1449,7 +1405,7 @@ function onLiveCommands(commands: readonly ReplayCommand[]): void {
   if (!timeline) return;
   timeline.appendLive(commands);
   paintActivationButtons();
-  if (followingLive) void runCatchUp();
+  if (liveFollow.following()) liveFollow.kick();
 }
 
 /** La timeline bâtie sur l'instantané est prête : le socket peut livrer ce qu'il a gardé. */
@@ -1705,7 +1661,7 @@ function paintTurnClock(game: GameJson | null, command: ReplayCommand | null, at
   const elapsed = game
     ? resolveTurnElapsed({
       finished: gameClockStopped(game),
-      followingLive,
+      followingLive: liveFollow.following(),
       liveElapsed,
       commandElapsed: readElapsedMs(command?.turnTime),
       snapshotElapsed: atStart && liveRunning ? readElapsedMs(game.turnTime) : null,
