@@ -26,7 +26,7 @@ export interface LiveCredentials {
 
 type SettingsBlob = Record<string, unknown>;
 
-function readSettingsBlob(): SettingsBlob {
+export function readSettingsBlob(): SettingsBlob {
   for (const key of [SETTINGS_KEY, `${SETTINGS_KEY}.bak`]) {
     try {
       const text = window.localStorage.getItem(key);

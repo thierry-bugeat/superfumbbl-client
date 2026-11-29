@@ -33,13 +33,13 @@ import { activationCursors, activationSkipTarget, type ReplayCommand } from '../
 import { LiveSpectator } from './liveSpectator';
 import { fetchReplay, loadReplayText, ReplayTimeline, type TurnoverBannerCue } from './replayTimeline';
 import { SKILL_BADGE_MODES, skillBadgeUrls, type SkillBadgeMode } from './skillBadges';
-import { ceremoniesForStep, type CeremonyCard, type CeremonySide } from './ceremony';
+import { ceremoniesForStep, preloadCeremonyData, type CeremonyCard, type CeremonySide } from './ceremony';
 import { MATCHUP_DWELL_MS, matchupView, tvThousands, type MatchupSideView } from './matchup';
 import { weatherBannersForStep, type WeatherBanner, type WeatherBannerKey } from './weatherBanner';
 import { mountRainConsole } from './rainConsole';
 import { mountSnowConsole } from './snowConsole';
 import { mountSpectatorConsole } from './spectatorConsole';
-import { playActionSounds, playTurnoverSound, silencePendingActionSounds } from './actionSounds';
+import { playActionSounds, playTurnoverSound, preloadActionSounds, silencePendingActionSounds } from './actionSounds';
 import { playBlitzSound } from './blitzSound';
 import { turnSideIsHome } from '../../game/blastinSecondBeat';
 import { formatTurnRemaining, gameClockStopped, readElapsedMs, resolveTurnElapsed, turnLimitMs } from './turnClock';
@@ -81,6 +81,9 @@ function noteLoading(text: string): void {
 
 function revealStage(): void {
   if (!boot || boot.hidden || boot.classList.contains('is-out')) return;
+  console.info(`[spectate3d] premier rendu à ${Math.round(performance.now())} ms`);
+  preloadCeremonyData();
+  preloadActionSounds();
   const overlay = boot;
   const finish = (): void => { overlay.hidden = true; };
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

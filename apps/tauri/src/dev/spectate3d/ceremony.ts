@@ -1,7 +1,16 @@
 import type { GameJson, TeamResultJson } from '@fumbbl40k/ffb-protocol';
-import { teamSentOff } from '../../game/gameStatRows';
-import { postGamePublic } from '../../game/postGameProjection';
 import { t } from '../../i18n';
+
+type PostGame = typeof import('../../game/postGameProjection');
+type StatRows = typeof import('../../game/gameStatRows');
+let postGame: PostGame | null = null;
+let loadedStatRows: StatRows | null = null;
+
+/** Appelé une fois la scène affichée : les cartons n'en ont besoin qu'au premier touchdown. */
+export function preloadCeremonyData(): void {
+  void import('../../game/postGameProjection').then((loaded) => { postGame = loaded; });
+  void import('../../game/gameStatRows').then((loaded) => { loadedStatRows = loaded; });
+}
 
 /**
  * Cartes plein écran qui suivent le même fond que domicile / extérieur :
@@ -171,7 +180,7 @@ function sidesOf(game: GameJson): { home: SideCore; away: SideCore; winner: 'hom
   let winner: 'home' | 'away' | null = null;
   let mvps = { home: [] as string[], away: [] as string[] };
   try {
-    const pub = postGamePublic(game);
+    const pub = postGame?.postGamePublic(game);
     if (pub) {
       winner = pub.draw ? null : pub.winner === pub.home ? 'home' : 'away';
       mvps = {
@@ -244,7 +253,7 @@ const STAT_LABEL: Record<(typeof STAT_KEYS)[number], string> = {
 function statRows(game: GameJson): CeremonyStat[] {
   let totals: { home: Record<string, number>; away: Record<string, number> } | null = null;
   try {
-    const pub = postGamePublic(game);
+    const pub = postGame?.postGamePublic(game);
     if (pub) totals = { home: pub.home.totals, away: pub.away.totals };
   } catch {
     totals = null;
@@ -259,8 +268,8 @@ function statRows(game: GameJson): CeremonyStat[] {
       let sentHome = 0;
       let sentAway = 0;
       try {
-        sentHome = teamSentOff(game, 'home');
-        sentAway = teamSentOff(game, 'away');
+        sentHome = loadedStatRows?.teamSentOff(game, 'home') ?? 0;
+        sentAway = loadedStatRows?.teamSentOff(game, 'away') ?? 0;
       } catch {
         sentHome = 0;
         sentAway = 0;
