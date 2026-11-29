@@ -4,14 +4,14 @@ import { readSettingsBlob } from './liveCredentials';
 /** Même défaut que les réglages 2D quand la clé n'est pas dans le blob. */
 const DEFAULT_SOUND_VOLUME = 20;
 
-const SOUND_URLS = import.meta.glob('../../assets/sounds/blitz-*.ogg', {
+const SOUND_URLS = import.meta.glob('./sounds/blitz-*.ogg', {
   eager: true,
   query: '?url',
   import: 'default',
 }) as Record<string, string>;
 
-const thunderSrc = SOUND_URLS['../../assets/sounds/blitz-thunder.ogg'];
-const crackleSrc = SOUND_URLS['../../assets/sounds/blitz-crackle.ogg'];
+const thunderSrc = SOUND_URLS['./sounds/blitz-thunder.ogg'];
+const crackleSrc = SOUND_URLS['./sounds/blitz-crackle.ogg'];
 
 /** Même durée que la fermeture de l'éclair (BlitzAura, FADE_MS). */
 const FADE_MS = 160;

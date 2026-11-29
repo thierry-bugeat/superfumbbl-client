@@ -1,6 +1,29 @@
 import soundEventIds from '../../game/soundEventIds.json';
 import type { ReplayCommand } from '../../game/replay/replayController';
+import { readSettingsBlob } from './liveCredentials';
 import { throwCue } from './throws';
+
+/** Même défaut que les réglages 2D quand la clé n'est pas dans le blob. */
+const DEFAULT_SOUND_VOLUME = 20;
+
+/**
+ * Ces deux fichiers sont ceux de la page. Ils ne passent pas par `playSound` :
+ * ce chemin lirait `assets/sounds/`, où le client 2D range ses sons sous licence.
+ */
+const PAGE_SOUND_URLS = import.meta.glob<string>('./sounds/*.ogg', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+const PAGE_SOUNDS: Record<string, string | undefined> = {
+  block: PAGE_SOUND_URLS['./sounds/block.ogg'],
+  explode: PAGE_SOUND_URLS['./sounds/explode.ogg'],
+};
+if (!PAGE_SOUNDS.block || !PAGE_SOUNDS.explode) {
+  console.warn('[spectate3d] block.ogg ou explode.ogg manque dans spectate3d/sounds');
+}
+
+const pageAudio = new Map<string, HTMLAudioElement>();
 
 type Sounds = typeof import('../../game/sounds');
 let soundPlayback: Sounds | null = null;
@@ -38,8 +61,7 @@ export function silencePendingActionSounds(): void {
  */
 export function playActionSounds(command: ReplayCommand | null, weather: string | null | undefined, jumped: boolean): void {
   silencePendingActionSounds();
-  if (!soundPlayback) return;
-  soundPlayback.setSoundWeather(weather);
+  soundPlayback?.setSoundWeather(weather);
   if (jumped || !command) return;
   const played = new Set<string>();
   const wire = typeof command.sound === 'string' ? command.sound : '';
@@ -53,9 +75,35 @@ export function playTurnoverSound(): void {
 }
 
 function hear(id: string, played: Set<string>): void {
-  if (played.has(id) || !KNOWN_SOUNDS.has(id)) return;
+  if (played.has(id)) return;
+  const own = PAGE_SOUNDS[id];
+  if (own) {
+    played.add(id);
+    playPageSound(id, own);
+    return;
+  }
+  if (!KNOWN_SOUNDS.has(id) || !soundPlayback) return;
   played.add(id);
-  soundPlayback?.playSound(id);
+  soundPlayback.playSound(id);
+}
+
+function playPageSound(id: string, src: string): void {
+  const volume = pageVolume();
+  if (volume === 0 || typeof Audio === 'undefined') return;
+  let audio = pageAudio.get(id);
+  if (!audio) {
+    audio = new Audio(src);
+    pageAudio.set(id, audio);
+  }
+  audio.volume = volume;
+  audio.currentTime = 0;
+  void audio.play().catch(() => {});
+}
+
+function pageVolume(): number {
+  const raw = readSettingsBlob().soundVolume;
+  const volume = typeof raw === 'number' && Number.isFinite(raw) ? raw : DEFAULT_SOUND_VOLUME;
+  return Math.max(0, Math.min(100, volume)) / 100;
 }
 
 function clientSounds(command: ReplayCommand): string[] {
