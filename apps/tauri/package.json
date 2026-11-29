@@ -10,6 +10,7 @@
     "build": "tauri build",
     "tauri": "tauri",
     "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
     "i18n:report": "node scripts/i18n-report.mjs",
     "i18n:check": "node scripts/i18n-check.mjs",
     "i18n:terms": "node scripts/build-terms.mjs"
@@ -32,6 +33,7 @@
     "fflate": "0.8.3",
     "typescript": "^5.5.0",
     "vite": "^6.0.0",
+    "vitest": "^3.2.6",
     "vue-tsc": "^2.1.0"
   }
 }
