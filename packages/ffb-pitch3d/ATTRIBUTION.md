@@ -34,7 +34,6 @@ page. Every file, its source and its licence are listed in [`docs/licenses/pitch
 
 ## Original work
 
-- **Thierry BUGEAT** (NAF `thierry_b`, Discord `De.Vines`, https://spike.bugeat.com): the posters, roster plate
-  sheets, block die faces, ball texture, distracted mark, grass blades, ground texture, distant 2D trees, hut, player cards, score plate, skills icon and the four 3D sounds. Licensed under the Super FUMBBL Media License (`docs/licenses/super-fumbbl-media-license.md`). Full file list in [`docs/licenses/pitch3d.md`](../../docs/licenses/pitch3d.md).
+- **Thierry BUGEAT**: The posters, roster plate sheets, block die faces, ball texture, distracted mark, grass blades, ground texture, distant 2D trees, hut, player cards, score plate, skills icon and the four 3D sounds. Licensed under the Super FUMBBL Media License (`docs/licenses/super-fumbbl-media-license.md`). Full file list in [`docs/licenses/pitch3d.md`](../../docs/licenses/pitch3d.md).
 
 The code ported from SpikeBowl / Foulbowl is published under MIT with its author's agreement.
