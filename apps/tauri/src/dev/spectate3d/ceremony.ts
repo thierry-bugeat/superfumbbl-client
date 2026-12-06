@@ -21,6 +21,12 @@ export const TOUCHDOWN_DWELL_MS = 4800;
 export const HALFTIME_DWELL_MS = 5600;
 export const FINAL_DWELL_MS = 11000;
 
+/** Délai avant l'écran, le temps que le dé affiché soit posé puis lu 600 ms. */
+export function ceremonyDiceWaitMs(readAt: number | null, now: number): number {
+  if (readAt == null) return 0;
+  return Math.max(0, readAt - now);
+}
+
 export interface CeremonyCommand {
   reportList?: unknown;
   modelChangeList?: unknown;

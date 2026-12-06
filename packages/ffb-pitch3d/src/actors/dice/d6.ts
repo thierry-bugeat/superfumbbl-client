@@ -3,6 +3,8 @@
  * Les dés de blessure sont noirs, à points blancs.
  * Un jet d'armure ou de blessure en lance deux. Plusieurs jets s'enchaînent :
  * chacun reste affiché 600 ms, disparaît, puis le suivant est lancé.
+ * Une relance au même endroit s'ajoute à cette suite, même si elle arrive
+ * pendant que le premier dé tourne encore.
  * Un autre jet, d'une autre figurine, ne retire pas ceux qui sont encore là.
  */
 import {
@@ -80,6 +82,8 @@ export function injuryRevealMs(spec: NumberDiceSpec): number | null {
 }
 
 interface ActiveThrow {
+  x: number;
+  z: number;
   rolls: number[][];
   /** Aligné sur `rolls`. */
   injury: boolean[];
@@ -129,11 +133,22 @@ export class NumberDice {
       injury.push(spec.injury?.[index] === true);
     });
     if (rolls.length === 0 || this.seen.has(spec.key)) return;
+    // La relance arrive souvent au pas suivant, avant la fin du premier lancer.
+    // Elle attend la pose, puis les 600 ms, au lieu de partir tout de suite.
+    const live = this.throws.find((item) => item.x === spec.x && item.z === spec.z);
+    if (live) {
+      this.seen.add(spec.key);
+      live.rolls.push(...rolls);
+      live.injury.push(...injury);
+      return;
+    }
     this.seen.add(spec.key);
     const group = new Group();
     group.position.set(spec.x, 0, spec.z);
     this.group.add(group);
     const item: ActiveThrow = {
+      x: spec.x,
+      z: spec.z,
       rolls,
       injury,
       phase: 0,
@@ -159,6 +174,20 @@ export class NumberDice {
 
   tick(now: number): void {
     for (const item of [...this.throws]) this.tickThrow(item, now);
+  }
+
+  /**
+   * Heure où le dé affiché aura eu ses 600 ms.
+   * `null` s'il n'y a aucun jet en cours.
+   */
+  resultReadAt(now: number): number | null {
+    if (this.throws.length === 0) return null;
+    let ready = 0;
+    for (const item of this.throws) {
+      const at = phaseReadAt(item, now);
+      if (at > ready) ready = at;
+    }
+    return ready;
   }
 
   dispose(): void {
@@ -264,6 +293,16 @@ export class NumberDice {
       die.position.y = REST_Y;
     }
   }
+}
+
+/** Heure où le jet affiché a fini son roulis et ses 600 ms. */
+function phaseReadAt(item: ActiveThrow, now: number): number {
+  if (item.mode === 'rolling') {
+    const start = item.rollStart > 0 ? item.rollStart : now;
+    return start + ROLL_MS + HOLD_MS;
+  }
+  const start = item.holdStart > 0 ? item.holdStart : now;
+  return start + HOLD_MS;
 }
 
 function faceNormal(value: number | undefined): Vector3 | null {
