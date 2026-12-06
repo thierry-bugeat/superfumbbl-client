@@ -1,5 +1,5 @@
 /**
- * Dés de blocage, comme dans SpikeBowl : cube arrondi, symboles de l'atlas,
+ * Dés de blocage, comme dans SpikeBowl : cube arrondi, un SVG par symbole,
  * lancer puis pose sur la face tirée. La couleur du corps est choisie par l'appelant.
  * Ils restent tant que le coach n'a pas choisi, au moins 600 ms une fois posés.
  * Après le choix d'un dé, ils restent encore 600 ms.
@@ -25,7 +25,13 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-const ATLAS_URL = new URL('../../../assets/textures/block-dice-atlas.png', import.meta.url).href;
+const FACE_URLS: Record<BlockFace, string> = {
+  SKULL: new URL('../../../assets/textures/block-dice/skull.svg', import.meta.url).href,
+  BOTH_DOWN: new URL('../../../assets/textures/block-dice/both-down.svg', import.meta.url).href,
+  PUSH: new URL('../../../assets/textures/block-dice/push.svg', import.meta.url).href,
+  POW_PUSH: new URL('../../../assets/textures/block-dice/pow-push.svg', import.meta.url).href,
+  POW: new URL('../../../assets/textures/block-dice/pow.svg', import.meta.url).href,
+};
 const DIE_SIZE = 0.58;
 const SPACING = 0.78;
 const REST_Y = 1.65;
@@ -60,7 +66,8 @@ export interface BlockDiceSpec {
 
 export class BlockDice {
   readonly group = new Group();
-  private atlas: Texture | null = null;
+  /** Partagées par tous les dés : un lancer ne les libère pas. */
+  private faceTextures: Map<BlockFace, Texture> | null = null;
   private readonly bodyGeometry = new RoundedBoxGeometry(DIE_SIZE, DIE_SIZE, DIE_SIZE, 4, 0.06);
   private readonly faceGeometry = new PlaneGeometry(DIE_SIZE * 0.62, DIE_SIZE * 0.62);
   private key = '';
@@ -83,12 +90,17 @@ export class BlockDice {
   }
 
   async load(anisotropy = 1): Promise<void> {
-    const atlas = await new TextureLoader().loadAsync(ATLAS_URL);
-    atlas.colorSpace = SRGBColorSpace;
-    atlas.anisotropy = anisotropy;
-    atlas.wrapS = ClampToEdgeWrapping;
-    atlas.wrapT = ClampToEdgeWrapping;
-    this.atlas = atlas;
+    const loader = new TextureLoader();
+    const entries = Object.entries(FACE_URLS) as [BlockFace, string][];
+    const loaded = await Promise.all(entries.map(async ([face, url]) => {
+      const texture = await loader.loadAsync(url);
+      texture.colorSpace = SRGBColorSpace;
+      texture.anisotropy = anisotropy;
+      texture.wrapS = ClampToEdgeWrapping;
+      texture.wrapT = ClampToEdgeWrapping;
+      return [face, texture] as const;
+    }));
+    this.faceTextures = new Map(loaded);
   }
 
   show(spec: BlockDiceSpec): void {
@@ -170,8 +182,8 @@ export class BlockDice {
     this.disposeHalo();
     this.bodyGeometry.dispose();
     this.faceGeometry.dispose();
-    this.atlas?.dispose();
-    this.atlas = null;
+    this.faceTextures?.forEach((texture) => texture.dispose());
+    this.faceTextures = null;
     this.group.removeFromParent();
   }
 
@@ -274,18 +286,11 @@ export class BlockDice {
   }
 
   private addStickers(die: Mesh): void {
-    const atlas = this.atlas;
-    if (!atlas) return;
+    const faceTextures = this.faceTextures;
+    if (!faceTextures) return;
     for (const entry of FACES) {
-      const cell = atlasCell(entry.face);
-      const tex = atlas.clone();
-      tex.colorSpace = SRGBColorSpace;
-      tex.anisotropy = atlas.anisotropy;
-      tex.wrapS = ClampToEdgeWrapping;
-      tex.wrapT = ClampToEdgeWrapping;
-      tex.repeat.set(1 / 3, 1 / 2);
-      tex.offset.set(cell.col / 3, 1 - (cell.row + 1) / 2);
-      tex.needsUpdate = true;
+      const tex = faceTextures.get(entry.face);
+      if (!tex) continue;
       const sticker = new Mesh(this.faceGeometry, new MeshBasicMaterial({
         map: tex,
         transparent: true,
@@ -388,10 +393,7 @@ export class BlockDice {
         const mesh = obj as Mesh;
         if (!mesh.isMesh) return;
         const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        for (const material of materials) {
-          if (material instanceof MeshBasicMaterial && material.map && material.map !== this.atlas) material.map.dispose();
-          material.dispose();
-        }
+        for (const material of materials) material.dispose();
       });
     }
   }
@@ -414,16 +416,6 @@ function faceName(value: number): BlockFace {
     case 5: return 'POW_PUSH';
     case 6: return 'POW';
     default: return 'PUSH';
-  }
-}
-
-function atlasCell(face: BlockFace): { col: number; row: number } {
-  switch (face) {
-    case 'SKULL': return { col: 0, row: 0 };
-    case 'BOTH_DOWN': return { col: 1, row: 0 };
-    case 'PUSH': return { col: 2, row: 0 };
-    case 'POW_PUSH': return { col: 0, row: 1 };
-    case 'POW': return { col: 1, row: 1 };
   }
 }
 

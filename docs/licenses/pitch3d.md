@@ -28,6 +28,11 @@ The grant is not the Super FUMBBL Media License. Until that author names the ter
 | `figurines/ogres.png` | roster plate sheet |
 | `figurines/orcs.png` | roster plate sheet |
 | `textures/ball.jpg` | ball surface |
+| `textures/block-dice/skull.svg` | block die face, attacker down. Drawn for the 3D spectator |
+| `textures/block-dice/both-down.svg` | block die face, both down. Same set, reuses the skull and the burst |
+| `textures/block-dice/push.svg` | block die face, push. Same set, used on two faces of the die |
+| `textures/block-dice/pow-push.svg` | block die face, defender stumbles. Same set |
+| `textures/block-dice/pow.svg` | block die face, defender down. Same set |
 | `textures/distracted.png` | mark shown above a distracted player. First drawn for a comic by the same author, then reused here |
 | `apps/tauri/src/dev/spectate3d/sounds/block.ogg` | original recording. Played by the 3D page only, outside `assets/sounds/`, so it does not replace the 2D client's licensed block |
 | `apps/tauri/src/dev/spectate3d/sounds/explode.ogg` | original recording, explosions |
@@ -84,9 +89,8 @@ Do not treat a row here as safe to ship. The source is missing, or two accounts 
 
 | repo file | what is known |
 | --- | --- |
-| `textures/block-dice-atlas.png` | Faces on the 3D block dice. Not the KrisB or WhatBall faces named in `super-fumbbl-media-license.md`, unless the author says this file is one of those. |
 | `apps/tauri/public/fonts/VarsityTeam-Bold.otf` | Score plate font. The name table says `2019 Juan Miguel Castillo`, family `Varsity Team Bold`. Graduate and Nuffle in the same folder ship an OFL file. This one does not. |
 
 ## Left out on purpose
 
-`packages/ffb-pitch/assets/walk/` and the skill-badge images are read by the page and stay with the 2D package. `stadium-001.glb` and `environment/stadium.ts` were removed and are not in this list. `environment/pitch.ts` was removed as well. `environment/forest-house.glb` was removed. The cabin is `environment/hut.glb`.
+`packages/ffb-pitch/assets/walk/` and the skill-badge images are read by the page and stay with the 2D package. `stadium-001.glb` and `environment/stadium.ts` were removed and are not in this list. `environment/pitch.ts` was removed as well. `environment/forest-house.glb` was removed. The cabin is `environment/hut.glb`. `textures/block-dice-atlas.png` was removed. The block die faces are the five files under `textures/block-dice/`.
