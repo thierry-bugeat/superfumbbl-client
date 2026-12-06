@@ -71,15 +71,15 @@ const POSTER_H = 1.2;
 // x, y, z : position monde — SIDELINE_Z0/Z1 (touches), ENDZONE_X0/X1 (embuts)
 // url : url de l'image
 const POSTERS: { url: string; x: number; y: number; z: number; tilt: number; rotationY: number }[] = [
-  { url: new URL('../../assets/environment/billboards/bugmans.png', import.meta.url).href, x: -6, y: -0.05, z: PITCH_Z_MIN - 2.5, tilt: -0.03, rotationY: MathUtils.degToRad(-7) },
+  { url: new URL('../../assets/environment/billboards/barrels.png', import.meta.url).href, x: -6, y: -0.05, z: PITCH_Z_MIN - 2.5, tilt: -0.03, rotationY: MathUtils.degToRad(-7) },
   { url: new URL('../../assets/environment/billboards/foulbowl.png', import.meta.url).href, x: PITCH_X_MAX + 1.5, y: -0.15, z: 3, tilt: 0.025, rotationY: MathUtils.degToRad(-100) },
   { url: new URL('../../assets/environment/billboards/goblin.png', import.meta.url).href, x: -1, y: -0.05, z: PITCH_Z_MIN - 2.5, tilt: -0.02, rotationY: MathUtils.degToRad(-35) },
-  { url: new URL('../../assets/environment/billboards/chaos.png', import.meta.url).href, x: 7.5, y: -0.10, z: PITCH_Z_MIN - 1.35, tilt: 0.03, rotationY: MathUtils.degToRad(-45) },
-  { url: new URL('../../assets/environment/billboards/skaven.png', import.meta.url).href, x: 11.6, y: -0.05, z: PITCH_Z_MIN - 1.5, tilt: -0.015, rotationY: MathUtils.degToRad(-45) },
+  { url: new URL('../../assets/environment/billboards/mayhem.png', import.meta.url).href, x: 7.5, y: -0.10, z: PITCH_Z_MIN - 1.35, tilt: 0.03, rotationY: MathUtils.degToRad(-45) },
+  { url: new URL('../../assets/environment/billboards/warren.png', import.meta.url).href, x: 11.6, y: -0.05, z: PITCH_Z_MIN - 1.5, tilt: -0.015, rotationY: MathUtils.degToRad(-45) },
   { url: new URL('../../assets/environment/billboards/orcish.png', import.meta.url).href, x: -10.6, y: -0.10, z: PITCH_Z_MAX + 1.5, tilt: 0.02, rotationY: MathUtils.degToRad(-135) },
   { url: new URL('../../assets/environment/billboards/undead.png', import.meta.url).href, x: -4.4, y: -0.05, z: PITCH_Z_MAX + 1.5, tilt: -0.028, rotationY: MathUtils.degToRad(-135) },
   { url: new URL('../../assets/environment/billboards/dwarf.png', import.meta.url).href, x: -2, y: -0.05, z: PITCH_Z_MAX + 2.5, tilt: 0.018, rotationY: MathUtils.degToRad(-145) },
-  { url: new URL('../../assets/environment/billboards/nurgle.png', import.meta.url).href, x: PITCH_X_MAX, y: -0.05, z: PITCH_Z_MAX + 1.5, tilt: -0.022, rotationY: MathUtils.degToRad(-135) },
+  { url: new URL('../../assets/environment/billboards/mildew.png', import.meta.url).href, x: PITCH_X_MAX, y: -0.05, z: PITCH_Z_MAX + 1.5, tilt: -0.022, rotationY: MathUtils.degToRad(-135) },
 ];
 
 /** Affiches de touche, face au terrain. */
