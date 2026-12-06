@@ -15,10 +15,10 @@ import {
   TextureLoader,
 } from 'three';
 
-const SKY_URL = new URL('../../assets/environment/skydome-sky-003.avif', import.meta.url).href;
-const GROUND_URL = new URL('../../assets/environment/skydome-ground.avif', import.meta.url).href;
+const SKY_URL = new URL('../../assets/environment/skydome/skydome-sky.jpg', import.meta.url).href;
+const GROUND_URL = new URL('../../assets/environment/skydome/skydome-ground.avif', import.meta.url).href;
 
-/** Dôme de ciel et sol lointain, portés de SpikeBowl. `setTint` sert à la météo. */
+/** Dôme de ciel : Golden Gate Hills, photo de Dimitrios Savva, traitement de Jarod Guest (Poly Haven, CC0). Sol lointain original. `setTint` sert à la météo. */
 export class SkyDome {
   readonly group = new Group();
   private skyMaterial: MeshBasicMaterial | null = null;
@@ -38,7 +38,7 @@ export class SkyDome {
     groundTexture.colorSpace = SRGBColorSpace;
     groundTexture.wrapS = MirroredRepeatWrapping;
     groundTexture.wrapT = MirroredRepeatWrapping;
-    groundTexture.repeat.set(4, 4);
+    groundTexture.repeat.set(5, 5);
 
     this.skyMaterial = new MeshBasicMaterial({ map: skyTexture, side: BackSide, depthWrite: false });
     const sky = new Mesh(
