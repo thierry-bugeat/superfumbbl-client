@@ -71,7 +71,7 @@ The boards are built in code (`environment/billboards.ts`). Only the posters are
 
 ## Lucide interface icons
 
-These replace the earlier toolbar drawings. Lucide is ISC, which a MIT project may ship. The copyright notice must stay available. The stroke is white so the icon stays visible when the file is used as an image. Attribution required: yes, to the Lucide contributors. Source: [lucide.dev/icons](https://lucide.dev/icons).
+These replace the earlier toolbar drawings. Lucide is ISC, which a MIT project may ship. The copyright notice must stay available. The stroke is white so the icon stays visible when the file is used as an image. Attribution required: yes, to the Lucide contributors. Source: [lucide.dev/icons](https://lucide.dev/icons). The licence text from [lucide.dev/license](https://lucide.dev/license) ships beside the icons as `apps/tauri/src/dev/spectate3d/lucide-icons/LICENSE`. `minimize-2` is one of the icons derived from Feather, so that file also carries Feather's MIT notice (Cole Bemis).
 
 | repo file | Lucide icon |
 | --- | --- |
