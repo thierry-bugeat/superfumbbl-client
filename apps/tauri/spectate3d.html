@@ -714,12 +714,14 @@
         position: absolute; left: 50%; bottom: 58px; z-index: 2;
         transform: translateX(-50%);
         box-sizing: border-box;
-        width: min(56vw, 520px); max-height: 36vh; overflow: auto;
+        width: min(56vw, 520px);
+        max-height: calc(100vh - 96px);
+        overflow: auto;
         padding: 10px 14px 12px;
         background: rgba(6, 12, 28, 0.78);
         border: 1px solid rgba(216, 228, 248, 0.28);
         box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-        pointer-events: none;
+        pointer-events: auto;
       }
       #matchup[data-kind="final"] .matchup-board { display: block; }
       .matchup-verdict {
@@ -896,7 +898,7 @@
         <span data-i18n="spectate3d.fullscreen.enter">Full Screen</span>
       </button>
       <button id="camera-track" class="hud-btn hud-btn--track hud-btn--active" type="button" aria-pressed="true" data-i18n="spectate3d.cameraTracking" data-i18n-mode="title" title="Camera tracking">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5V8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M16 20h2.5a1.5 1.5 0 0 0 1.5-1.5V16"/><circle cx="12" cy="12" r="2.1" fill="currentColor"/></svg>
+        <img id="camera-track-icon" alt="" />
         <span data-i18n="spectate3d.cameraTracking">Camera tracking</span>
       </button>
       <button id="reset-camera" class="hud-btn hud-btn--reset" type="button" data-i18n="spectate3d.resetCamera" data-i18n-mode="title" title="Reset camera">

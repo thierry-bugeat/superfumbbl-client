@@ -33,7 +33,7 @@ import { activationCursors, activationSkipTarget, type ReplayCommand } from '../
 import { LiveSpectator } from './liveSpectator';
 import { fetchReplay, loadReplayText, ReplayTimeline, type TurnoverBannerCue } from './replayTimeline';
 import { SKILL_BADGE_MODES, skillBadgeUrls, type SkillBadgeMode } from './skillBadges';
-import { ceremoniesForStep, preloadCeremonyData, type CeremonyCard, type CeremonySide } from './ceremony';
+import { ceremoniesForStep, ceremonyDiceWaitMs, preloadCeremonyData, type CeremonyCard, type CeremonySide } from './ceremony';
 import { MATCHUP_DWELL_MS, matchupView, tvThousands, type MatchupSideView } from './matchup';
 import { weatherBannersForStep, type WeatherBanner, type WeatherBannerKey } from './weatherBanner';
 import { mountRainConsole } from './rainConsole';
@@ -119,8 +119,8 @@ try {
   throw error;
 }
 
-const FULLSCREEN_ENTER_ICON = new URL('./fullscreen-enter.svg', import.meta.url).href;
-const FULLSCREEN_EXIT_ICON = new URL('./fullscreen-exit.svg', import.meta.url).href;
+const FULLSCREEN_ENTER_ICON = new URL('./lucide-icons/maximize-2.svg', import.meta.url).href;
+const FULLSCREEN_EXIT_ICON = new URL('./lucide-icons/minimize-2.svg', import.meta.url).href;
 
 function mountFullscreen(): void {
   const button = document.querySelector<HTMLButtonElement>('#fullscreen');
@@ -310,18 +310,20 @@ function renderCoachChat(lines: readonly CoachChatLine[]): void {
   if (stick && scroller) scroller.scrollTop = scroller.scrollHeight;
 }
 
+const cameraTrackIcon = document.querySelector<HTMLImageElement>('#camera-track-icon');
 const logsIcon = document.querySelector<HTMLImageElement>('#logs-icon');
 const resetIcon = document.querySelector<HTMLImageElement>('#reset-camera-icon');
 const playerCardIcon = document.querySelector<HTMLImageElement>('#player-card-icon');
 const tackleZonesIcon = document.querySelector<HTMLImageElement>('#tackle-zones-icon');
 const skillsIcon = document.querySelector<HTMLImageElement>('#skills-icon');
 const consoleIcon = document.querySelector<HTMLImageElement>('#console-icon');
-if (logsIcon) logsIcon.src = new URL('./logs.svg', import.meta.url).href;
-if (resetIcon) resetIcon.src = new URL('./reset-camera.svg', import.meta.url).href;
+if (cameraTrackIcon) cameraTrackIcon.src = new URL('./lucide-icons/scan-eye.svg', import.meta.url).href;
+if (logsIcon) logsIcon.src = new URL('./lucide-icons/message-circle-more.svg', import.meta.url).href;
+if (resetIcon) resetIcon.src = new URL('./lucide-icons/rotate-3d.svg', import.meta.url).href;
 if (playerCardIcon) playerCardIcon.src = new URL('./cards/player-card.svg', import.meta.url).href;
-if (tackleZonesIcon) tackleZonesIcon.src = new URL('./tackle-zones.svg', import.meta.url).href;
+if (tackleZonesIcon) tackleZonesIcon.src = new URL('./lucide-icons/grid-3x3.svg', import.meta.url).href;
 if (skillsIcon) skillsIcon.src = new URL('./skills.svg', import.meta.url).href;
-if (consoleIcon) consoleIcon.src = new URL('./console.svg', import.meta.url).href;
+if (consoleIcon) consoleIcon.src = new URL('./lucide-icons/square-terminal.svg', import.meta.url).href;
 mountFullscreen();
 
 document.querySelector<HTMLButtonElement>('#tackle-zones')?.addEventListener('click', () => {
@@ -1069,6 +1071,14 @@ async function show(): Promise<void> {
   });
   finalCeremonyShown = ceremony.finalShown;
   halfCeremonyShown = ceremony.halfShown;
+  if (ceremony.cards.some((card) => card.kind === 'touchdown')) {
+    const now = performance.now();
+    const wait = ceremonyDiceWaitMs(pitch.numberDiceReadAt(now), now);
+    if (wait > 0) {
+      await new Promise((resolve) => window.setTimeout(resolve, wait));
+      if (generation !== seekGeneration || !timeline) return;
+    }
+  }
   if (ceremony.cards.length > 0) pitch.glideToOverview();
   for (const card of ceremony.cards) {
     if (generation !== seekGeneration) return;

@@ -21,10 +21,11 @@ import { edgeX, squareToWorld } from './coords';
 import { PitchFog } from './environment/fog';
 import { createPitchGround, type PitchGroundHandle } from './environment/pitchGround';
 import { SkyDome } from './environment/skyDome';
-import { PitchHouse } from './environment/house';
+import { PitchHutEnvironment } from './environment/hutEnvironment';
 import { PitchTree } from './environment/tree';
 import { PitchNature } from './environment/nature';
 import { PitchBillboards } from './environment/billboards';
+import { WindTrees } from './environment/windTrees';
 import { clampRainSettings, DEFAULT_RAIN_SETTINGS, PitchRain, type RainSettings } from './environment/rain';
 import { RainSound } from './environment/rainSound';
 import { NatureSound } from './environment/natureSound';
@@ -36,7 +37,7 @@ import { PitchBall } from './actors/ball';
 import { PitchBomb } from './actors/bomb';
 import { SpectatorCrowd, type SpectatorEmote, type SpectatorState } from './actors/spectatorCrowd';
 import { PitchExplosion } from './actors/explosion';
-import { BlockDice, type BlockDiceSpec } from './actors/dice/dBlock';
+import { BlockDice, numberDiceWaitForBlock, type BlockDiceSpec } from './actors/dice/dBlock';
 import { NumberDice, type NumberDiceSpec } from './actors/dice/d6';
 import { GroundMarks, type GroundMark } from './actors/groundMarks';
 import { disposeAtlases, loadAtlases } from './actors/atlases';
@@ -65,10 +66,11 @@ export class Pitch3D {
   private fog: PitchFog | null = null;
   private ground: PitchGroundHandle | null = null;
   private sky: SkyDome | null = null;
-  private house: PitchHouse | null = null;
+  private hutEnvironment: PitchHutEnvironment | null = null;
   private tree: PitchTree | null = null;
   private nature: PitchNature | null = null;
   private billboards: PitchBillboards | null = null;
+  private windTrees: WindTrees | null = null;
   private figurines: Figurines | null = null;
   private tackleZones: TackleZones | null = null;
   private tackleZonesOn = false;
@@ -83,6 +85,8 @@ export class Pitch3D {
   private explosion: PitchExplosion | null = null;
   private blockDice: BlockDice | null = null;
   private numberDice: NumberDice | null = null;
+  /** Armure et blessure : elles partent après la lecture du bloc. */
+  private queuedNumbers: NumberDiceSpec[] = [];
   private groundMarks: GroundMarks | null = null;
   private surfaceY = 0;
   private resizeObserver: ResizeObserver | null = null;
@@ -184,12 +188,19 @@ export class Pitch3D {
     await this.sky.load(120);
     scene.add(this.sky.group);
 
-    this.house = new PitchHouse();
+    this.hutEnvironment = new PitchHutEnvironment();
     this.tree = new PitchTree();
     this.nature = new PitchNature();
     this.billboards = new PitchBillboards();
-    await Promise.all([this.house.load(), this.tree.load(), this.nature.load(), this.billboards.load(anisotropy)]);
-    scene.add(this.house.group, this.tree.group, this.nature.group, this.billboards.group);
+    this.windTrees = new WindTrees();
+    await Promise.all([
+      this.hutEnvironment.load(),
+      this.tree.load(),
+      this.nature.load(),
+      this.billboards.load(anisotropy),
+      this.windTrees.load(),
+    ]);
+    scene.add(this.hutEnvironment.group, this.tree.group, this.nature.group, this.billboards.group, this.windTrees.group);
     this.figurines = new Figurines(scene);
     this.tackleZones = new TackleZones(scene);
     this.ball = new PitchBall(scene);
@@ -358,18 +369,40 @@ export class Pitch3D {
     this.blockDice?.release(immediate);
   }
 
-  /** Un jet de plus. Le même `key` ne relance pas, et n'efface pas les jets encore affichés. */
+  /** Un jet de plus. Le même `key` ne relance pas. Au même endroit, il attend la pose et les 600 ms. */
   showNumberDice(spec: NumberDiceSpec): void {
+    if (this.numberDiceWait(performance.now())) {
+      if (!this.queuedNumbers.some((item) => item.key === spec.key)) this.queuedNumbers.push(spec);
+      return;
+    }
     this.numberDice?.show(spec);
   }
 
   clearNumberDice(): void {
+    this.queuedNumbers = [];
     this.numberDice?.clear();
   }
 
   /** `immediate` : un saut. Sinon chaque jet va au bout de ses 600 ms, relance comprise. */
   releaseNumberDice(immediate: boolean): void {
+    if (immediate) this.queuedNumbers = [];
     this.numberDice?.release(immediate);
+  }
+
+  /** Heure où le dé à 6 faces affiché aura eu ses 600 ms. `null` s'il n'y en a pas. */
+  numberDiceReadAt(now: number): number | null {
+    return this.numberDice?.resultReadAt(now) ?? null;
+  }
+
+  /** Vrai tant que le bloc n'a pas fini sa pose de 600 ms. */
+  private numberDiceWait(now: number): boolean {
+    return numberDiceWaitForBlock(this.blockDice, now);
+  }
+
+  private flushQueuedNumbers(now: number): void {
+    if (this.queuedNumbers.length === 0 || this.numberDiceWait(now)) return;
+    const specs = this.queuedNumbers.splice(0);
+    for (const spec of specs) this.numberDice?.show(spec);
   }
 
   /** Cases de poussée et flèches de dispersion. La même liste ne reconstruit rien. */
@@ -545,14 +578,16 @@ export class Pitch3D {
     this.ground = null;
     this.sky?.dispose();
     this.sky = null;
-    this.house?.dispose();
-    this.house = null;
+    this.hutEnvironment?.dispose();
+    this.hutEnvironment = null;
     this.tree?.dispose();
     this.tree = null;
     this.nature?.dispose();
     this.nature = null;
     this.billboards?.dispose();
     this.billboards = null;
+    this.windTrees?.dispose();
+    this.windTrees = null;
     this.figurines?.dispose();
     this.figurines = null;
     this.tackleZones?.dispose();
@@ -677,6 +712,7 @@ export class Pitch3D {
     this.ground?.update(now);
     this.tree?.tick(now, this.sun);
     this.nature?.tick(now);
+    this.windTrees?.tick(now);
     this.figurines?.tick(now);
     this.ball?.tick(now, this.figurines);
     this.bomb?.tick(now, this.figurines);
@@ -694,6 +730,7 @@ export class Pitch3D {
     this.controls.update();
     this.figurines?.face(this.camera);
     this.blockDice?.tick(now);
+    this.flushQueuedNumbers(now);
     this.numberDice?.tick(now);
     this.groundMarks?.tick(now);
     const rainDt = this.lastRainTick ? Math.min(0.05, (now - this.lastRainTick) / 1000) : 0;

@@ -3,6 +3,7 @@
  * lancer puis pose sur la face tirée. La couleur du corps est choisie par l'appelant.
  * Ils restent tant que le coach n'a pas choisi, au moins 600 ms une fois posés.
  * Après le choix d'un dé, ils restent encore 600 ms.
+ * L'armure et la blessure attendent cette lecture, même si les dés sont encore là.
  */
 import {
   AdditiveBlending,
@@ -142,6 +143,26 @@ export class BlockDice {
   tick(now: number): void {
     if (this.mode === 'rolling') this.tickRoll(now);
     if (this.mode === 'holding') this.tickHold(now);
+  }
+
+  /** Vrai tant qu'un jet est à l'écran, y compris pendant sa pose. */
+  occupying(): boolean {
+    return this.mode !== 'hidden';
+  }
+
+  /**
+   * Heure où le résultat posé a eu ses 600 ms.
+   * `null` tant que le jet tourne, ou qu'un choix ou une relance est encore devant.
+   */
+  resultReadAt(now: number): number | null {
+    if (this.mode === 'hidden') return now;
+    if (this.pending || this.mode !== 'holding' || this.settledAt <= 0) return null;
+    if (this.chosen !== null) {
+      if (this.choiceAt <= 0) return null;
+      return Math.max(this.settledAt, this.choiceAt) + HOLD_MS;
+    }
+    if (this.awaitingChoice) return null;
+    return this.settledAt + HOLD_MS;
   }
 
   dispose(): void {
@@ -374,6 +395,16 @@ export class BlockDice {
       });
     }
   }
+}
+
+/** Vrai tant que l'armure doit attendre la lecture du bloc. */
+export function numberDiceWaitForBlock(
+  block: { occupying(): boolean; resultReadAt(now: number): number | null } | null | undefined,
+  now: number,
+): boolean {
+  if (!block?.occupying()) return false;
+  const ready = block.resultReadAt(now);
+  return ready == null || ready > now;
 }
 
 function faceName(value: number): BlockFace {
