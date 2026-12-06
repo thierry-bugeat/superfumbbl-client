@@ -83,14 +83,14 @@ These replace the earlier toolbar drawings. Lucide is ISC, which a MIT project m
 | `apps/tauri/src/dev/spectate3d/lucide-icons/scan-eye.svg` | `scan-eye`, camera tracking. Replaces the drawing that was inlined in `spectate3d.html`. |
 | `apps/tauri/src/dev/spectate3d/lucide-icons/grid-3x3.svg` | `grid-3x3`, tackle zones |
 
+## Fonts
+
+The turnover banner and the matchup screen use Graduate (`apps/tauri/public/fonts/Graduate-Regular.ttf`), the 2D client's own bundled face. Its SIL OFL 1.1 licence and credit are already in `ATTRIBUTION.md` and `OFL-Graduate.txt`. The 3D page ships no font of its own.
+
 ## Not cleared
 
-Do not treat a row here as safe to ship. The source is missing, or two accounts disagree.
-
-| repo file | what is known |
-| --- | --- |
-| `apps/tauri/public/fonts/VarsityTeam-Bold.otf` | Score plate font. The name table says `2019 Juan Miguel Castillo`, family `Varsity Team Bold`. Graduate and Nuffle in the same folder ship an OFL file. This one does not. |
+None. Every file the 3D spectator ships is listed above with its source.
 
 ## Left out on purpose
 
-`packages/ffb-pitch/assets/walk/` and the skill-badge images are read by the page and stay with the 2D package. `stadium-001.glb` and `environment/stadium.ts` were removed and are not in this list. `environment/pitch.ts` was removed as well. `environment/forest-house.glb` was removed. The cabin is `environment/hut.glb`. `textures/block-dice-atlas.png` was removed. The block die faces are the five files under `textures/block-dice/`.
+`packages/ffb-pitch/assets/walk/` and the skill-badge images are read by the page and stay with the 2D package. `stadium-001.glb` and `environment/stadium.ts` were removed and are not in this list. `environment/pitch.ts` was removed as well. `environment/forest-house.glb` was removed. The cabin is `environment/hut.glb`. `textures/block-dice-atlas.png` was removed. The block die faces are the five files under `textures/block-dice/`. `apps/tauri/public/fonts/VarsityTeam-Bold.otf` was removed: its licence was never found, and Graduate replaces it.
