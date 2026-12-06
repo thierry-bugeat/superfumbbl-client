@@ -39,7 +39,8 @@ export interface PitchGroundHandle {
 }
 
 /**
- * Plateau de SpikeBowl, avec ground-regular.avif à la place du plateau sevens.
+ * Plateau : un calque du terrain standard de Scisco88 (fichier GIMP du 1er octobre 2021,
+ * à modifier et partager, pas à vendre), à la place du plateau sevens de SpikeBowl.
  * L'image est en portrait (longueur dans la hauteur) : les UV la tournent pour
  * que l'en-but home tombe sur la colonne 0, à gauche.
  * Sur le terrain l'herbe courte est éparpillée en clairières, comme dehors,
