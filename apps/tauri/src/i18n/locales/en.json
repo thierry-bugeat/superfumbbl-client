@@ -3435,6 +3435,7 @@
   "spectate3d.transport.leave": "Return to menu",
   "spectate3d.transport.live": "Live",
   "spectate3d.transport.nextTurn": "Next team turn",
+  "spectate3d.transport.pause": "Pause",
   "spectate3d.transport.play": "Play",
   "spectate3d.transport.previousTurn": "Previous team turn",
   "spectate3d.transport.start": "Start",
