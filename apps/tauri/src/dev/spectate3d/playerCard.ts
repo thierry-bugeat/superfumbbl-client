@@ -6,7 +6,7 @@ import {
   type PlayerJson,
   type TeamJson,
 } from '@fumbbl40k/ffb-protocol';
-import { portraitCrop, walkPortrait } from '@fumbbl40k/ffb-pitch3d';
+import { hasStarWalk, illustratedStarName, isRosterStar, portraitCrop, starPortrait, walkPortrait } from '@fumbbl40k/ffb-pitch3d';
 
 type Side = 'home' | 'away';
 
@@ -125,7 +125,13 @@ function createCard(parent: HTMLElement, side: Side) {
     setText(front, side, 'stat-ar', formatStat(player.armour, true));
     const skills = cardSkillLines(team, player);
     setSkills(front, side, skills.native, skills.added);
-    const portrait = await cropPortrait(String(team.race ?? ''), positionName, side === 'home');
+    const portrait = await cropPortrait(
+      String(team.race ?? ''),
+      positionName,
+      String(player.playerName ?? ''),
+      side === 'home',
+      isRosterStar(player, team) || hasStarWalk(positionName) || hasStarWalk(String(player.playerName ?? '')),
+    );
     if (current !== request || !showingFront) return;
     if (portrait) {
       image.src = portrait.url;
@@ -263,26 +269,48 @@ function setSkills(svg: SVGSVGElement, side: Side, native: readonly string[], ad
 
 const portraits = new Map<string, Promise<{ url: string; pixel: boolean } | null>>();
 
-function cropPortrait(race: string, positionName: string, home: boolean): Promise<{ url: string; pixel: boolean } | null> {
-  const crop = portraitCrop(race, positionName);
-  const key = crop
-    ? `atlas|${crop.url}|${crop.sx}|${crop.sy}|${crop.sw}|${crop.sh}`
-    : `walk|${race}|${positionName}|${home ? 1 : 0}`;
+function cropPortrait(
+  race: string,
+  positionName: string,
+  playerName: string,
+  home: boolean,
+  star: boolean,
+): Promise<{ url: string; pixel: boolean } | null> {
+  const starName = illustratedStarName(positionName, playerName);
+  const crop = star || starName ? null : portraitCrop(race, positionName);
+  const key = starName
+    ? `star|${starName}|${home ? 1 : 0}`
+    : star
+      ? `star-walk|${positionName}|${home ? 1 : 0}`
+      : crop
+        ? `atlas|${crop.url}|${crop.sx}|${crop.sy}|${crop.sw}|${crop.sh}`
+        : `walk|${race}|${positionName}|${home ? 1 : 0}`;
   const cached = portraits.get(key);
   if (cached) return cached;
-  const pending = crop
-    ? loadImage(crop.url).then((atlas) => {
-      if (!atlas) return null;
-      const canvas = document.createElement('canvas');
-      canvas.width = crop.sw;
-      canvas.height = crop.sh;
-      const context = canvas.getContext('2d');
-      if (!context) return null;
-      context.imageSmoothingEnabled = false;
-      context.drawImage(atlas, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.sw, crop.sh);
-      return { url: canvas.toDataURL('image/png'), pixel: false };
-    })
-    : walkPortrait(race, positionName, home).then((canvas) => (canvas ? { url: canvas.toDataURL('image/png'), pixel: true } : null));
+  const pending = (async (): Promise<{ url: string; pixel: boolean } | null> => {
+    if (starName) {
+      const canvas = await starPortrait(starName);
+      if (canvas) return { url: canvas.toDataURL('image/png'), pixel: false };
+    }
+    if (star || starName) {
+      const canvas = await walkPortrait(race, positionName, home, true);
+      return canvas ? { url: canvas.toDataURL('image/png'), pixel: true } : null;
+    }
+    if (!crop) {
+      const canvas = await walkPortrait(race, positionName, home);
+      return canvas ? { url: canvas.toDataURL('image/png'), pixel: true } : null;
+    }
+    const atlas = await loadImage(crop.url);
+    if (!atlas) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = crop.sw;
+    canvas.height = crop.sh;
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    context.imageSmoothingEnabled = false;
+    context.drawImage(atlas, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.sw, crop.sh);
+    return { url: canvas.toDataURL('image/png'), pixel: false };
+  })();
   portraits.set(key, pending);
   return pending;
 }
