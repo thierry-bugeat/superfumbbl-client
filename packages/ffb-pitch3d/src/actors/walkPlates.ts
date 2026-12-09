@@ -121,20 +121,30 @@ function roleOf(raceKey: string, positionName: string): string | undefined {
   return uniqueRole(roles, name);
 }
 
+/** Le poste a une feuille dans la pseudo-race `stars`, donc ce n'est pas un joueur de l'équipe. */
+export function hasStarWalk(positionName: string): boolean {
+  return roleOf('stars', positionName) != null;
+}
+
 function urlOf(race: string, role: string, side: 'home' | 'away'): string | null {
   return sheets.find((sheet) => sheet.race === race && sheet.role === role && sheet.side === side)?.url
     ?? sheets.find((sheet) => sheet.race === race && sheet.role === role)?.url
     ?? null;
 }
 
-/** Feuille de marche du poste, kit domicile ou extérieur. */
-export function walkSheetUrl(race: string, positionName: string, home: boolean): string | null {
+/**
+ * Feuille de marche du poste, kit domicile ou extérieur.
+ * `star` : le joueur n'appartient à aucune race. On ne prend que la pseudo-race `stars`.
+ */
+export function walkSheetUrl(race: string, positionName: string, home: boolean, star = false): string | null {
   const side = home ? 'home' : 'away';
-  const raceKey = rolesByRace.has(normalize(race)) ? normalize(race) : rosterRaceKey(race);
-  const role = roleOf(raceKey, positionName);
-  if (role) return urlOf(raceKey, role, side);
-  const star = roleOf('stars', positionName);
-  return star ? urlOf('stars', star, side) : null;
+  if (!star) {
+    const raceKey = rolesByRace.has(normalize(race)) ? normalize(race) : rosterRaceKey(race);
+    const role = roleOf(raceKey, positionName);
+    if (role) return urlOf(raceKey, role, side);
+  }
+  const starRole = roleOf('stars', positionName);
+  return starRole ? urlOf('stars', starRole, side) : null;
 }
 
 export interface WalkFace {
@@ -248,8 +258,8 @@ function unionBounds(cells: HTMLCanvasElement[]): Bounds | null {
 const portraits = new Map<string, Promise<HTMLCanvasElement | null>>();
 
 /** Pose de face au repos, rognée sur les pixels opaques. Pour la carte joueur. */
-export function walkPortrait(race: string, positionName: string, home: boolean): Promise<HTMLCanvasElement | null> {
-  const url = walkSheetUrl(race, positionName, home);
+export function walkPortrait(race: string, positionName: string, home: boolean, star = false): Promise<HTMLCanvasElement | null> {
+  const url = walkSheetUrl(race, positionName, home, star);
   if (!url) return Promise.resolve(null);
   const cached = portraits.get(url);
   if (cached) return cached;

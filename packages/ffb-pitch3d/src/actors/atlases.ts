@@ -1,4 +1,5 @@
 import { ClampToEdgeWrapping, SRGBColorSpace, Texture, TextureLoader } from 'three';
+import { disposeStarPlates, loadStarPlates } from './starPlates';
 
 export type PlateSide = 'front' | 'back';
 
@@ -103,7 +104,7 @@ const loaded = new Map<string, RaceAtlas>();
 
 export async function loadAtlases(maxAnisotropy: number): Promise<void> {
   const loader = new TextureLoader();
-  await Promise.all(Object.entries(RACES).map(async ([race, spec]) => {
+  await Promise.all([loadStarPlates(maxAnisotropy), ...Object.entries(RACES).map(async ([race, spec]) => {
     const texture = await loader.loadAsync(spec.url);
     texture.colorSpace = SRGBColorSpace;
     texture.wrapS = ClampToEdgeWrapping;
@@ -118,12 +119,13 @@ export async function loadAtlases(maxAnisotropy: number): Promise<void> {
       cellHeight: CELL_HEIGHT,
       slots: spec.slots,
     });
-  }));
+  })]);
 }
 
 export function disposeAtlases(): void {
   for (const atlas of loaded.values()) atlas.texture.dispose();
   loaded.clear();
+  disposeStarPlates();
 }
 
 /** Humain, orc, amazone, ogre, lizardmen, norse. Les autres races n'ont pas encore d'atlas illustré. */

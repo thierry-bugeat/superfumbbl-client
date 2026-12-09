@@ -23,7 +23,8 @@ import { edgeX, edgeZ, PITCH_COLUMNS, PITCH_ROWS, squareToWorld, TILE_SIZE } fro
 import { noteActingSide } from './actingSide';
 import { plateRect, type PlateRect } from './atlases';
 import { actingBlitzId, BlitzAura } from './blitzAura';
-import { loadWalkStrip, walkSheetUrl, type WalkFace } from './walkPlates';
+import { illustratedStarName, isRosterStar, starPlateRect } from './starPlates';
+import { hasStarWalk, loadWalkStrip, walkSheetUrl, type WalkFace } from './walkPlates';
 
 const DISTRACTED_URL = new URL('../../assets/textures/distracted.png', import.meta.url).href;
 /** 315×509 : le phylactère est plus haut que large, la queue vers le bas. */
@@ -742,8 +743,16 @@ export class Figurines {
     root.add(bubble);
     const plate = new Group();
     const lie = new Group();
-    const front = plateRect(place.race, place.positionName, 'front');
-    const back = plateRect(place.race, place.positionName, 'back');
+    const front = place.starArt
+      ? starPlateRect(place.starArt, 'front')
+      : place.star
+        ? null
+        : plateRect(place.race, place.positionName, 'front');
+    const back = place.starArt
+      ? starPlateRect(place.starArt, 'back')
+      : place.star
+        ? null
+        : plateRect(place.race, place.positionName, 'back');
     const width = front?.width ?? 0.7;
     const height = front?.height ?? 1.2;
     const maps: Texture[] = [];
@@ -818,7 +827,7 @@ export class Figurines {
 
   /** Sans atlas illustré : sud et nord de la feuille de marche, sinon la plaque de couleur reste. */
   private dressFromWalk(actor: Actor, frontMesh: Mesh, backMesh: Mesh, place: Placement): void {
-    const url = walkSheetUrl(place.race, place.positionName, place.home);
+    const url = walkSheetUrl(place.race, place.positionName, place.home, place.star);
     if (!url) return;
     const token = {};
     actor.root.userData.walkToken = token;
@@ -869,6 +878,10 @@ interface Placement {
   strength: number;
   race: string;
   positionName: string;
+  /** Star : pas la planche de l'équipe qui l'engage. */
+  star: boolean;
+  /** Fichier illustré trouvé, poste ou nom du joueur. Vide : sprite de marche. */
+  starArt: string;
   home: boolean;
   color: number;
   x: number;
@@ -912,6 +925,9 @@ function placeTeam(out: Placement[], team: TeamJson | undefined, game: GameJson,
       ? squareToWorld(coordinate[0], coordinate[1])
       : dugoutSpot(home, file, dugout[file]++);
     const positionName = positionNameOf(team, player);
+    const playerName = String(player.playerName ?? '');
+    const starArt = illustratedStarName(positionName, playerName) ?? '';
+    const star = starArt !== '' || isRosterStar(player, team) || hasStarWalk(positionName) || hasStarWalk(playerName);
     const ready = onPitch && (state & FLAG_ACTIVE) !== 0 && home === actingSide;
     // Comme boardProjection.actedPlayers / SpikeBowl : debout ou à terre, plus le bit ACTIVE,
     // équipe au tour — pas le joueur en cours d'activation, pas un étourdi.
@@ -933,6 +949,8 @@ function placeTeam(out: Placement[], team: TeamJson | undefined, game: GameJson,
       strength: Number(player.strength) || 3,
       race: String(team.race ?? ''),
       positionName,
+      star,
+      starArt,
       home,
       color: home ? HOME_COLOR : AWAY_COLOR,
       x: world.x,
@@ -947,7 +965,7 @@ function placeTeam(out: Placement[], team: TeamJson | undefined, game: GameJson,
       selected,
       acted,
       distracted,
-      signature: `${positionName}|${player.playerNr}|${home ? 1 : 0}`,
+      signature: `${positionName}|${player.playerNr}|${home ? 1 : 0}|${starArt || (star ? 'star' : '')}`,
     });
   }
 }
