@@ -19,4 +19,5 @@ export {
   type SpectatorState,
 } from './actors/spectatorCrowd';
 export { portraitCrop } from './actors/atlases';
-export { setWalkSheets, walkPortrait } from './actors/walkPlates';
+export { illustratedStarName, isRosterStar, starPortrait } from './actors/starPlates';
+export { hasStarWalk, setWalkSheets, walkPortrait } from './actors/walkPlates';
