@@ -59,14 +59,27 @@ export function silencePendingActionSounds(): void {
  * Quelques-uns sont ajoutés par le client, jamais par le serveur : le lancer, le
  * coup d'envoi, l'explosion, le touchdown. Un saut n'en joue aucun.
  */
-export function playActionSounds(command: ReplayCommand | null, weather: string | null | undefined, jumped: boolean): void {
+export interface ActionSoundOptions {
+  /** L'arc du coup d'envoi part avant la commande `kick` : le son part avec lui. */
+  kick?: boolean;
+  /** Cette commande est le `kick` déjà montré : ne pas rejouer le son. */
+  skipKick?: boolean;
+}
+
+export function playActionSounds(
+  command: ReplayCommand | null,
+  weather: string | null | undefined,
+  jumped: boolean,
+  options: ActionSoundOptions = {},
+): void {
   silencePendingActionSounds();
   soundPlayback?.setSoundWeather(weather);
   if (jumped || !command) return;
   const played = new Set<string>();
   const wire = typeof command.sound === 'string' ? command.sound : '';
   if (wire && KNOWN_SOUNDS.has(wire) && !INTERFACE_SOUNDS.has(wire)) hear(wire, played);
-  for (const id of clientSounds(command)) hear(id, played);
+  for (const id of clientSounds(command, options)) hear(id, played);
+  if (options.kick) hear('kick', played);
 }
 
 /** Le même sting que la bannière de turnover du client 2D. */
@@ -106,11 +119,11 @@ function pageVolume(): number {
   return Math.max(0, Math.min(100, volume)) / 100;
 }
 
-function clientSounds(command: ReplayCommand): string[] {
+function clientSounds(command: ReplayCommand, options: ActionSoundOptions): string[] {
   const sounds: string[] = [];
   const cue = throwCue(command);
   if (cue?.kind === 'mate') sounds.push('woooaaah');
-  else if (cue) sounds.push('throw');
+  else if (cue?.kind === 'pass' || cue?.kind === 'bomb' || cue?.kind === 'rock' || cue?.kind === 'keg') sounds.push('throw');
 
   const animation = command.animation as { animationType?: unknown } | null | undefined;
   const type = String(animation?.animationType ?? '');
@@ -118,7 +131,7 @@ function clientSounds(command: ReplayCommand): string[] {
   if (type === 'spellFireball') sounds.push('fireball');
   if (type === 'spellZap' || type === 'spellLightning') sounds.push('zap');
   if (type === 'thenIStartedBlastin') sounds.push('blunder');
-  if (type === 'kick') sounds.push('kick');
+  if (type === 'kick' && !options.skipKick) sounds.push('kick');
   if (type === 'trickster') {
     sounds.push('hypno');
     blunderTimer = window.setTimeout(() => soundPlayback?.playSound('blunder'), 600);

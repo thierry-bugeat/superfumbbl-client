@@ -26,6 +26,8 @@ import { throwArcHeight, type Figurines } from './figurines';
 
 const BALL_URL = new URL('../../assets/textures/ball.jpg', import.meta.url).href;
 const MOVE_SPEED = 6;
+/** Le ballon reste posé entre deux rebonds de dispersion. */
+const HOP_HOLD_MS = 180;
 const BASE_STANDING = 0x01;
 const BASE_MOVING = 0x02;
 const BEAM_HEIGHT = 3.2;
@@ -68,6 +70,13 @@ export class PitchBall {
    * à l'arrivée, ou le faire réceptionner, avant que la parabole soit finie.
    */
   private lob: { startX: number; startZ: number; height: number; releaseY: number } | null = null;
+  /** Rebonds qui partent quand le lob se pose. Le premier est la prochaine case. */
+  private afterLob: { x: number; z: number }[] | null = null;
+  /** Dispersion : une case, un temps d'arrêt, la case suivante. */
+  private hops: { x: number; z: number }[] = [];
+  private hopping = false;
+  private hopArmed = false;
+  private hopHoldUntil = 0;
   /** Case du modèle à appliquer une fois le lob posé. */
   private settledX = 0;
   private settledZ = 0;
@@ -111,11 +120,11 @@ export class PitchBall {
 
   /** Affiche le ballon sur sa case, ou le colle au porteur debout. `cut` : un saut, le lob en cours n'a plus cours. */
   sync(game: GameJson, cut = false): void {
-    if (cut) this.lob = null;
+    if (cut) this.clearFlight();
     const field = game.fieldModel;
     const coordinate = field?.ballCoordinate;
     const onPitch = !!coordinate && coordinate[0] >= 0 && coordinate[0] <= 25 && coordinate[1] >= 0 && coordinate[1] <= 14;
-    if (this.lob) {
+    if (this.lob || this.hopping) {
       this.group.visible = true;
       this.placed = true;
       if (!onPitch || !coordinate) {
@@ -184,20 +193,32 @@ export class PitchBall {
   }
 
   /**
-   * Passe, ou renvoi : la parabole part tout de suite vers la case annoncée.
+   * Passe, punt ou coup d'envoi : la parabole part tout de suite vers la case annoncée.
    * Un second ordre pendant le vol allonge la courbe sans changer l'origine.
    * Si le modèle a déjà posé le ballon à l'arrivée, on repart de la case de lâcher.
+   * `loft` hausse l'arc (le punt, le coup d'envoi). `follow` rebondit ensuite, case par case.
    */
-  throwTo(toX: number, toZ: number, fromX: number, fromZ: number): void {
+  throwTo(
+    toX: number,
+    toZ: number,
+    fromX: number,
+    fromZ: number,
+    loft = 1,
+    follow?: readonly { x: number; z: number }[],
+  ): void {
     this.group.visible = true;
     this.placed = true;
     this.followId = null;
     this.carrierId = null;
     this.airborne = false;
+    this.hopping = false;
+    this.hops = [];
+    this.hopArmed = false;
+    this.afterLob = follow && follow.length > 0 ? [...follow] : null;
     if (this.lob) {
       const distance = Math.hypot(toX - this.lob.startX, toZ - this.lob.startZ);
       if (distance < 0.2) return;
-      this.lob.height = throwArcHeight(distance);
+      this.lob.height = throwArcHeight(distance) * loft;
       this.targetX = toX;
       this.targetZ = toZ;
       this.settledX = toX;
@@ -214,11 +235,16 @@ export class PitchBall {
       this.group.position.set(fromX, 0.22, fromZ);
     }
     const distance = Math.hypot(toX - startX, toZ - startZ);
-    if (distance < 0.2) return;
+    if (distance < 0.2) {
+      const follow = this.afterLob;
+      this.afterLob = null;
+      if (follow && follow.length > 0) this.beginHops(follow);
+      return;
+    }
     this.lob = {
       startX,
       startZ,
-      height: throwArcHeight(distance),
+      height: throwArcHeight(distance) * loft,
       releaseY: this.group.position.y,
     };
     this.targetX = toX;
@@ -228,6 +254,51 @@ export class PitchBall {
     this.settledOnPitch = true;
     this.pendingCarrierId = null;
     this.showLooseMarker(false);
+  }
+
+  /**
+   * Dispersion ou remise en jeu : un rebond par case, avec un temps d'arrêt.
+   * `points` commence par la case où le ballon est, puis chaque case visitée.
+   * Si une parabole est déjà en l'air, les rebonds partent à l'atterrissage.
+   */
+  bounceAlong(points: readonly { x: number; z: number }[]): void {
+    if (points.length < 2) return;
+    if (this.lob) {
+      this.afterLob = points.slice(1);
+      const last = points[points.length - 1];
+      if (last) {
+        this.settledX = last.x;
+        this.settledZ = last.z;
+        this.settledOnPitch = true;
+      }
+      return;
+    }
+    const start = points[0];
+    if (!start) return;
+    this.group.visible = true;
+    this.placed = true;
+    this.followId = null;
+    this.pendingCarrierId = this.carrierId ?? this.pendingCarrierId;
+    this.carrierId = null;
+    this.group.position.set(start.x, 0.22, start.z);
+    this.beginHops(points.slice(1));
+  }
+
+  /** Le coup d'envoi n'a pas encore été botté : le modèle a déjà la case d'arrivée. */
+  holdOff(atX: number | null, atZ: number | null): void {
+    this.clearFlight();
+    this.carrierId = null;
+    this.airborne = false;
+    if (atX === null || atZ === null) {
+      this.group.visible = false;
+      this.placed = false;
+      return;
+    }
+    this.group.visible = true;
+    this.placed = true;
+    this.group.position.set(atX, 0.22, atZ);
+    this.targetX = atX;
+    this.targetZ = atZ;
   }
 
   tick(now: number, figurines: Figurines | null): void {
@@ -274,8 +345,15 @@ export class PitchBall {
   private landLob(figurines: Figurines | null): void {
     const landingX = this.targetX;
     const landingZ = this.targetZ;
+    const follow = this.afterLob;
     this.lob = null;
+    this.afterLob = null;
     this.showLooseMarker(true);
+    if (follow && follow.length > 0) {
+      this.carrierId = null;
+      this.beginHops(follow);
+      return;
+    }
     const carrier = this.pendingCarrierId ? figurines?.where(this.pendingCarrierId) : null;
     if (carrier && Math.hypot(carrier.x - landingX, carrier.z - landingZ) < 0.75) {
       this.carrierId = this.pendingCarrierId;
@@ -300,6 +378,7 @@ export class PitchBall {
 
   private stepGround(dt: number, figurines: Figurines | null, now: number): void {
     this.showLooseMarker(true);
+    if (this.hopping) this.armHop(now);
     const ride = this.followId ? figurines?.where(this.followId) : null;
     if (this.followId && ride) {
       this.group.position.set(ride.x, ride.y + CARRIED_Y, ride.z);
@@ -318,16 +397,83 @@ export class PitchBall {
         if (distance <= step || distance < 0.0001) {
           this.group.position.x = this.targetX;
           this.group.position.z = this.targetZ;
+          if (this.hopping && this.hopArmed) {
+            this.landHop(now, figurines);
+            return;
+          }
           this.airborne = false;
         } else {
           this.group.position.x += (dx / distance) * step;
           this.group.position.z += (dz / distance) * step;
         }
         const along = this.airborne ? 1 - Math.min(1, distance / this.flightDistance) : 1;
-        const arc = this.airborne ? Math.sin(along * Math.PI) * Math.min(2.4, this.flightDistance * 0.35) : 0;
+        const lift = this.hopping
+          ? Math.max(0.72, Math.min(1.4, this.flightDistance * 0.55))
+          : Math.min(2.4, this.flightDistance * 0.35);
+        const arc = this.airborne ? Math.sin(along * Math.PI) * lift : 0;
         const bounce = ((Math.sin(now * 0.0022) + 1) / 2) * 0.08;
         this.group.position.y = 0.22 + bounce + arc;
       }
+    }
+  }
+
+  private clearFlight(): void {
+    this.lob = null;
+    this.afterLob = null;
+    this.hops = [];
+    this.hopping = false;
+    this.hopArmed = false;
+    this.hopHoldUntil = 0;
+  }
+
+  private beginHops(points: readonly { x: number; z: number }[]): void {
+    const hops = [...points];
+    while (hops.length > 0) {
+      const next = hops[0];
+      if (!next || Math.hypot(next.x - this.group.position.x, next.z - this.group.position.z) >= 0.2) break;
+      hops.shift();
+    }
+    this.hops = hops;
+    this.hopping = hops.length > 0;
+    this.hopArmed = false;
+    this.hopHoldUntil = 0;
+    this.airborne = false;
+    this.group.position.y = 0.22;
+  }
+
+  /** Le temps d'arrêt est fini : le prochain rebond vise la case en tête de file. */
+  private armHop(now: number): void {
+    if (this.hopArmed || now < this.hopHoldUntil) return;
+    const next = this.hops[0];
+    if (!next) {
+      this.hopping = false;
+      return;
+    }
+    this.targetX = next.x;
+    this.targetZ = next.z;
+    this.flightDistance = Math.max(Math.hypot(next.x - this.group.position.x, next.z - this.group.position.z), 0.001);
+    this.airborne = true;
+    this.hopArmed = true;
+  }
+
+  private landHop(now: number, figurines: Figurines | null): void {
+    this.hops.shift();
+    this.hopArmed = false;
+    this.airborne = false;
+    this.group.position.y = 0.22;
+    if (this.hops.length > 0) {
+      this.hopHoldUntil = now + HOP_HOLD_MS;
+      return;
+    }
+    this.hopping = false;
+    const carrier = this.pendingCarrierId ? figurines?.where(this.pendingCarrierId) : null;
+    if (carrier && Math.hypot(carrier.x - this.group.position.x, carrier.z - this.group.position.z) < 0.75) {
+      this.carrierId = this.pendingCarrierId;
+      return;
+    }
+    if (!this.settledOnPitch) {
+      this.group.visible = false;
+      this.placed = false;
     }
   }
 

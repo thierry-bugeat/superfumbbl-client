@@ -110,10 +110,23 @@ export function numberRollAt(commands: readonly ReplayCommand[], index: number, 
 
 function collect(reports: readonly Record<string, unknown>[]): Thrown | null {
   const thrown: Thrown = { rolls: [], injury: [], ids: [], playerId: '', teamId: '', injuredId: '' };
+  // BB2025 envoie chaque `injury` deux fois (skipInjuryParts). Même joueur, mêmes dés : un seul lancer.
+  const seenInjury = new Set<string>();
   for (const report of reports) {
+    if (String(report.reportId) === 'injury') {
+      const key = injuryKey(report);
+      if (seenInjury.has(key)) continue;
+      seenInjury.add(key);
+    }
     if (addReport(thrown, report)) thrown.ids.push(String(report.reportId));
   }
   return thrown.rolls.length > 0 ? thrown : null;
+}
+
+/** Même identité que `injuryReportDedupeKey` : le joueur et les dés font foi, pas le doublon. */
+function injuryKey(report: Record<string, unknown>): string {
+  const defender = text(report.defenderId) || text(report.playerId);
+  return `${defender}|${JSON.stringify(report.armorRoll)}|${JSON.stringify(report.injuryRoll)}`;
 }
 
 function addReport(thrown: Thrown, report: Record<string, unknown>): boolean {

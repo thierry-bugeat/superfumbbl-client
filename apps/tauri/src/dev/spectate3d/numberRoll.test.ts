@@ -59,6 +59,13 @@ describe('jets posés sur le terrain', () => {
     expect(injury?.rolls).toEqual([[3, 4], [5, 1]]);
     expect(injury?.injury).toEqual([false, true]);
     expect(injury?.playerId).toBe('p2');
+
+    const twin = numberRollAt([step([
+      { reportId: 'injury', defenderId: 'p2', armorRoll: [3, 4], injuryRoll: [5, 1], skipInjuryParts: 'NONE' },
+      { reportId: 'injury', defenderId: 'p2', armorRoll: [3, 4], injuryRoll: [5, 1], skipInjuryParts: 'CAS' },
+    ])], 1, state);
+    expect(twin?.rolls).toEqual([[3, 4], [5, 1]]);
+    expect(twin?.injury).toEqual([false, true]);
     expect(injury?.x).toBeCloseTo(beside(18, 10).x);
   });
 

@@ -48,8 +48,13 @@ export function cameraFollow(
  * Une passe est annoncée avant ce changement : le cadrage part au lâcher
  * et ne se rallonge pas quand le modèle pose ensuite la case d'arrivée.
  */
-export function noteBallThrow(from: [number, number], to: [number, number], now = performance.now()): void {
-  noteTravel('ball', from, to, now);
+export function noteBallThrow(
+  from: [number, number],
+  to: [number, number],
+  extraHops = 0,
+  now = performance.now(),
+): void {
+  noteTravel('ball', from, to, now, extraHops);
 }
 
 /** Même délai de cadrage que la passe, sur la bombe. */
@@ -57,10 +62,16 @@ export function noteBombThrow(from: [number, number], to: [number, number], now 
   noteTravel('bomb', from, to, now);
 }
 
-function noteTravel(kind: TravelKind, from: [number, number], to: [number, number], now: number): void {
+function noteTravel(
+  kind: TravelKind,
+  from: [number, number],
+  to: [number, number],
+  now: number,
+  extraHops = 0,
+): void {
   travelKind = kind;
   const squares = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  const until = now + (squares / BALL_SPEED) * 1000;
+  const until = now + ((squares + extraHops) / BALL_SPEED) * 1000 + extraHops * 180;
   if (until > flightUntil) flightUntil = until;
   thrownTo = to;
 }

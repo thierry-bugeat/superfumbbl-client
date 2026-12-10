@@ -9,8 +9,8 @@
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
-/** Animations du 2D qui ne sont pas des lancés (sort, coup d'envoi, explosion…). */
-const NOT_THROWS = new Set(['kick', 'bombExplosion', 'trickster', 'spellFireball', 'spellZap', 'spellLightning', 'thenIStartedBlastin']);
+/** Animations du 2D qui ne sont pas des lancés (sort, explosion…). Le coup d'envoi est un lancé. */
+const NOT_THROWS = new Set(['bombExplosion', 'trickster', 'spellFireball', 'spellZap', 'spellLightning', 'thenIStartedBlastin']);
 
 const root = fileURLToPath(new URL('../../..', import.meta.url));
 const server = await createServer({ root, configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false } });

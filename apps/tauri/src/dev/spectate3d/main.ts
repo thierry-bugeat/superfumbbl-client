@@ -12,7 +12,8 @@ import {
 } from '../../game/logic/coachPanelChips';
 import { blockDiceColor, blockRollAt } from './blockRoll';
 import { cameraFollow, consumeBallTravel, noteBallThrow, noteBombThrow, type TravelKind } from './cameraTrack';
-import { throwCue } from './throws';
+import { KickoffReveal, type KickSound } from './kickoffReveal';
+import { kickLoft, type Square } from './throws';
 import { numberRollAt } from './numberRoll';
 import { GroundMarkTrack } from './groundMarks';
 import { describeState } from './describeState';
@@ -533,23 +534,69 @@ function renderMatchLog(lines?: readonly string[]): void {
   if (logStickToBottom && logInner) logInner.scrollTop = logInner.scrollHeight;
 }
 
+/** Case du ballon avant la commande en cours. Un saut ne s'en sert pas. */
+let ballBeforeThrow: Square | null = null;
+/** Le coup d'envoi se joue dès que l'animation `kick` est connue, pas après le drive. */
+const kickoffReveal = new KickoffReveal();
+
+function ballOnPitch(game: GameJson): Square | null {
+  const coordinate = game.fieldModel?.ballCoordinate;
+  if (!coordinate || coordinate.length < 2) return null;
+  const x = coordinate[0];
+  const y = coordinate[1];
+  if (typeof x !== 'number' || typeof y !== 'number') return null;
+  if (x < 0 || x > 25 || y < 0 || y > 14) return null;
+  return [x, y];
+}
+
 /** La parabole part à l'annonce et continue si l'état change en plein vol. `jumped` : pas de cadrage. */
-function launchThrow(command: ReplayCommand | null, jumped: boolean): void {
-  const cue = throwCue(command);
-  if (!cue) return;
+function launchThrow(
+  commands: readonly ReplayCommand[],
+  commandIndex: number,
+  game: GameJson,
+  jumped: boolean,
+): KickSound {
+  const ballAfter = ballOnPitch(game);
+  const cue = kickoffReveal.cue(commands, commandIndex, {
+    ballAfter,
+    ballBefore: jumped ? null : ballBeforeThrow,
+    actingAction: game.actingPlayer?.playerAction,
+  }, jumped);
+  ballBeforeThrow = ballAfter;
+  if (!cue) return kickoffReveal.takeKickSound();
   switch (cue.kind) {
     case 'mate':
       pitch.throwMate(cue.id, cue.to[0], cue.to[1], cue.withBall);
-      return;
+      break;
     case 'pass':
-      pitch.throwBall(cue.from[0], cue.from[1], cue.to[0], cue.to[1]);
-      if (!jumped) noteBallThrow(cue.from, cue.to);
-      return;
+      pitch.throwBall(cue.from[0], cue.from[1], cue.to[0], cue.to[1], cue.loft, cue.then);
+      if (!jumped) noteBallThrow(cue.from, cue.to, cue.then.length);
+      break;
+    case 'kick':
+      pitch.throwBall(cue.from[0], cue.from[1], cue.to[0], cue.to[1], kickLoft(), cue.then);
+      if (!jumped) noteBallThrow(cue.from, cue.to, cue.then.length);
+      break;
+    case 'bounce': {
+      pitch.bounceBall(cue.path);
+      const end = cue.path[cue.path.length - 1];
+      if (!jumped && end) noteBallThrow(end, end, cue.path.length - 1);
+      break;
+    }
+    case 'hold':
+      pitch.holdBall(cue.at);
+      break;
+    case 'rock':
+      pitch.throwMissile('rock', cue.from[0], cue.from[1], cue.to[0], cue.to[1]);
+      break;
+    case 'keg':
+      pitch.throwMissile('keg', cue.from[0], cue.from[1], cue.to[0], cue.to[1]);
+      break;
     case 'bomb':
       pitch.throwBomb(cue.from[0], cue.from[1], cue.to[0], cue.to[1]);
       if (!jumped) noteBombThrow(cue.from, cue.to);
-      return;
+      break;
   }
+  return kickoffReveal.takeKickSound();
 }
 
 /** Détonation annoncée par le serveur (`bombExplosion`), après le vol. */
@@ -963,6 +1010,8 @@ async function show(): Promise<void> {
     groundMarkTrack.reset();
     pitch.track(null);
     consumeBallTravel(null, true);
+    ballBeforeThrow = null;
+    kickoffReveal.reset();
     shownGame = null;
     applySkillBadges(null);
     showCoaches(null);
@@ -1015,9 +1064,12 @@ async function show(): Promise<void> {
   }
   pitch.present(state, jumped);
   if (!jumped && (playing || liveFollow.following())) seedUpcomingStep();
-  launchThrow(command, jumped);
+  const kickSound = launchThrow(current.commands, index === 0 ? -1 : index - 1, state, jumped);
   launchExplosion(command, jumped);
-  playActionSounds(command, state.fieldModel?.weather, jumped);
+  playActionSounds(command, state.fieldModel?.weather, jumped, {
+    kick: kickSound === 'early',
+    skipKick: kickSound === 'skip',
+  });
   playBlitzSound(state, jumped);
   shownGame = state;
   playerCards.refresh(state);
@@ -1496,7 +1548,9 @@ function blockDieSetting(): { surface: unknown; family: unknown } {
 }
 
 function showGroundMarks(commands: Parameters<typeof blockRollAt>[0], at: number, game: GameJson, jumped: boolean): void {
-  pitch.showGroundMarks(groundMarkTrack.at(commands, at, game, jumped));
+  const marks = groundMarkTrack.at(commands, at, game, jumped);
+  // Tant que le botté n'est pas parti, les flèches de dispersion ne précèdent pas l'arc.
+  pitch.showGroundMarks(kickoffReveal.hidingBall() ? marks.filter((mark) => mark.plate !== 'none') : marks);
 }
 
 function aimCamera(

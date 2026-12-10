@@ -35,6 +35,7 @@ import { Figurines } from './actors/figurines';
 import { TackleZones } from './actors/tackleZones';
 import { PitchBall } from './actors/ball';
 import { PitchBomb } from './actors/bomb';
+import { PitchMissile, type MissileKind } from './actors/missile';
 import { SpectatorCrowd, type SpectatorEmote, type SpectatorState } from './actors/spectatorCrowd';
 import { PitchExplosion } from './actors/explosion';
 import { BlockDice, numberDiceWaitForBlock, type BlockDiceSpec } from './actors/dice/dBlock';
@@ -77,6 +78,7 @@ export class Pitch3D {
   private lineup: GameJson | null = null;
   private ball: PitchBall | null = null;
   private bomb: PitchBomb | null = null;
+  private missile: PitchMissile | null = null;
   private spectators: SpectatorCrowd | null = null;
   private spectatorCount = 0;
   private spectatorNames: string[] = [];
@@ -205,6 +207,7 @@ export class Pitch3D {
     this.tackleZones = new TackleZones(scene);
     this.ball = new PitchBall(scene);
     this.bomb = new PitchBomb(scene);
+    this.missile = new PitchMissile(scene);
     this.spectators = new SpectatorCrowd(scene);
     this.spectators.setSelf(this.spectatorSelf);
     this.spectators.setState(this.spectatorPose);
@@ -285,11 +288,44 @@ export class Pitch3D {
     if (withBall && this.figurines && this.ball) this.ball.followThrow(this.figurines, id);
   }
 
-  /** Passe : la parabole du ballon part tout de suite, avant que le modèle ne le pose. */
-  throwBall(fromX: number, fromY: number, toX: number, toY: number): void {
+  /**
+   * Passe, punt ou coup d'envoi. `loft` hausse l'arc.
+   * `thenSquares` rebondit après l'atterrissage, dans l'ordre, sans la case d'arrivée.
+   */
+  throwBall(
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    loft = 1,
+    thenSquares?: readonly [number, number][],
+  ): void {
     const from = squareToWorld(fromX, fromY);
     const to = squareToWorld(toX, toY);
-    this.ball?.throwTo(to.x, to.z, from.x, from.z);
+    const follow = thenSquares?.map(([x, y]) => squareToWorld(x, y));
+    this.ball?.throwTo(to.x, to.z, from.x, from.z, loft, follow);
+  }
+
+  /** Dispersion : un rebond par case. Le premier point est la case de départ. */
+  bounceBall(squares: readonly [number, number][]): void {
+    this.ball?.bounceAlong(squares.map(([x, y]) => squareToWorld(x, y)));
+  }
+
+  /** Le ballon du coup d'envoi n'est pas encore parti. `at` null : il reste hors terrain. */
+  holdBall(at: [number, number] | null): void {
+    if (!at) {
+      this.ball?.holdOff(null, null);
+      return;
+    }
+    const world = squareToWorld(at[0], at[1]);
+    this.ball?.holdOff(world.x, world.z);
+  }
+
+  /** Pierre ou tonneau. Les cases peuvent être hors terrain : le tir vient du public. */
+  throwMissile(kind: MissileKind, fromX: number, fromY: number, toX: number, toY: number): void {
+    const from = squareToWorld(fromX, fromY);
+    const to = squareToWorld(toX, toY);
+    this.missile?.throw(kind, to.x, to.z, from.x, from.z);
   }
 
   /** Bombe : la parabole part tout de suite, avant que le modèle ne la pose. */
@@ -597,6 +633,8 @@ export class Pitch3D {
     this.ball?.dispose();
     this.ball = null;
     this.bomb?.dispose();
+    this.missile?.dispose();
+    this.missile = null;
     this.bomb = null;
     this.spectators?.dispose();
     this.spectators = null;
@@ -716,6 +754,7 @@ export class Pitch3D {
     this.figurines?.tick(now);
     this.ball?.tick(now, this.figurines);
     this.bomb?.tick(now, this.figurines);
+    this.missile?.tick(now);
     this.spectators?.tick(now);
     this.explosion?.tick(now);
     if (this.keys.has('a') || this.keys.has('e')) this.releaseTracking();
