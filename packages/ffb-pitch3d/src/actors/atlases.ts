@@ -98,6 +98,18 @@ const RACES: Record<string, { url: string; slots: Slot[] }> = {
       { match: 'berserker', column: 5, trim: [108, 17, 0, 14] },
     ],
   },
+  nightgoblin: {
+    url: new URL('../../assets/figurines/night-goblin.png', import.meta.url).href,
+    slots: [
+      { match: 'wrangler', column: 0, trim: [4, 26, 0, 25] },
+      { match: 'herder', column: 2, trim: [119, 36, 0, 31] },
+      { match: 'hopper', column: 3, trim: [68, 24, 0, 32] },
+      { match: 'cave', column: 4, trim: [125, 15, 0, 16] },
+      { match: 'troll', column: 5, trim: [13, 1, 0, 0] },
+      { match: 'lineman', column: 1, trim: [172, 60, 0, 45] },
+      { match: 'nightgoblin', column: 1, trim: [172, 60, 0, 45] },
+    ],
+  },
 };
 
 const loaded = new Map<string, RaceAtlas>();
@@ -128,7 +140,7 @@ export function disposeAtlases(): void {
   disposeStarPlates();
 }
 
-/** Humain, orc, amazone, ogre, lizardmen, norse. Les autres races n'ont pas encore d'atlas illustré. */
+/** Humain, orc, amazone, ogre, lizardmen, norse, night goblin. Les autres races n'ont pas encore d'atlas illustré. */
 export function atlasRace(race: string): string {
   const key = race.toLowerCase().replace(/[^a-z0-9]/g, '');
   if (key.includes('amazon')) return 'amazon';
@@ -136,6 +148,7 @@ export function atlasRace(race: string): string {
   if (key.includes('norse')) return 'norse';
   if (key.includes('ogre')) return 'ogre';
   if (key.includes('human')) return 'human';
+  if (key.includes('nightgoblin')) return 'nightgoblin';
   if (key.includes('orc')) return 'orc';
   return '';
 }

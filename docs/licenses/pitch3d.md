@@ -24,6 +24,7 @@ They are licensed under the Super FUMBBL Media License (`super-fumbbl-media-lice
 | `figurines/amazons.png` | roster plate sheet, 11 × 2 cells |
 | `figurines/humans.png` | roster plate sheet |
 | `figurines/lizardmen.png` | roster plate sheet |
+| `figurines/night-goblin.png` | roster plate sheet |
 | `figurines/norses.png` | roster plate sheet |
 | `figurines/ogres.png` | roster plate sheet |
 | `figurines/orcs.png` | roster plate sheet |
