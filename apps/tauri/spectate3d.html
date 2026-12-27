@@ -138,6 +138,60 @@
         color: rgba(255, 255, 255, 0.82); font-size: 13px; letter-spacing: 0.08em;
         text-shadow: 0 1px 3px #000;
       }
+      .kickoff-card {
+        position: absolute; inset: 0; z-index: 42;
+        display: flex; align-items: center; justify-content: center;
+        cursor: pointer; font-family: Inter, system-ui, sans-serif; text-align: center;
+        background: radial-gradient(ellipse at center, rgba(8, 10, 16, 0.2) 0%, rgba(8, 10, 16, 0.78) 72%);
+      }
+      .kickoff-card[hidden] { display: none !important; }
+      .kickoff-card-stage {
+        display: flex; flex-direction: column; align-items: center; gap: 16px;
+        width: min(92vw, 760px);
+      }
+      .kickoff-card.is-in .kickoff-card-stage {
+        animation: weather-banner-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+      }
+      .kickoff-card-title {
+        margin: 0; color: #f4efe2; font-size: clamp(22px, 3vw, 40px); font-weight: 800;
+        letter-spacing: 0.08em; text-transform: uppercase; text-shadow: 0 2px 8px #000;
+      }
+      .kickoff-card-art {
+        width: min(64vw, 600px); height: auto;
+        filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55));
+      }
+      .kickoff-card-dice { display: flex; gap: 12px; justify-content: center; }
+      .kickoff-card-dice img {
+        width: 64px; height: 64px; object-fit: contain;
+        filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.65));
+      }
+      .kickoff-card-outcome {
+        margin: 0; color: #f4efe2; font-size: clamp(18px, 2.4vw, 28px); font-weight: 800;
+        letter-spacing: 0.08em; text-transform: uppercase; text-shadow: 0 2px 8px #000;
+      }
+      .kickoff-card[data-side="home"] .kickoff-card-outcome { color: #9ec5ff; }
+      .kickoff-card[data-side="away"] .kickoff-card-outcome { color: #ffb4b4; }
+      .kickoff-card-line {
+        margin: 0; color: #f4efe2; font-size: clamp(15px, 1.8vw, 20px); font-weight: 700;
+        text-shadow: 0 2px 6px #000;
+      }
+      .kickoff-fans { display: flex; gap: clamp(28px, 6vw, 72px); }
+      .kickoff-fan { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      .kickoff-fan-coach { margin: 0; color: #f4efe2; font-size: clamp(16px, 2vw, 22px); font-weight: 800; }
+      .kickoff-fan[data-leader="true"] .kickoff-fan-coach { color: #ffe08a; }
+      .kickoff-coin {
+        width: 132px; height: 132px; border-radius: 50%;
+        display: grid; place-items: center;
+        background: radial-gradient(circle at 35% 30%, #ffe9a8, #c8962e 55%, #7a5412);
+        color: #3a2508; font-size: 22px; font-weight: 800; letter-spacing: 0.04em;
+        text-transform: uppercase;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), inset 0 0 0 6px rgba(90, 55, 10, 0.35);
+      }
+      .kickoff-card-skip {
+        position: absolute; bottom: 28px; margin: 0;
+        color: rgba(255, 255, 255, 0.82); font-size: 13px; letter-spacing: 0.08em;
+        text-shadow: 0 1px 3px #000;
+      }
       .turnover-banner {
         position: absolute; inset: 0; z-index: 45; cursor: pointer;
         font-family: Graduate, Impact, "Arial Black", sans-serif;
@@ -1134,6 +1188,10 @@
         </div>
       </div>
       <p class="weather-banner-skip" data-i18n="hud.clickToSkip">Click to Skip</p>
+    </div>
+    <div id="kickoff-card" class="kickoff-card" hidden role="button" tabindex="0">
+      <div class="kickoff-card-stage" id="kickoff-card-stage"></div>
+      <p class="kickoff-card-skip" data-i18n="hud.clickToSkip">Click to Skip</p>
     </div>
     <div id="turnover-banner" class="turnover-banner" hidden role="button" tabindex="0">
       <div class="turnover-banner-band">

@@ -13,6 +13,17 @@ import {
 import { blockDiceColor, blockRollAt } from './blockRoll';
 import { cameraFollow, consumeBallTravel, noteBallThrow, noteBombThrow, type TravelKind } from './cameraTrack';
 import { KickoffReveal, type KickSound } from './kickoffReveal';
+import {
+  KickoffCards,
+  type KickoffCard,
+  type KickoffChefCard,
+  type KickoffCoinCard,
+  type KickoffEventCard,
+  type KickoffFansCard,
+  type KickoffPrayerCard,
+  type KickoffReceiveCard,
+  type KickoffRookiesCard,
+} from './kickoffCards';
 import { kickLoft, type Square } from './throws';
 import { numberRollAt } from './numberRoll';
 import { GroundMarkTrack } from './groundMarks';
@@ -538,6 +549,7 @@ function renderMatchLog(lines?: readonly string[]): void {
 let ballBeforeThrow: Square | null = null;
 /** Le coup d'envoi se joue dès que l'animation `kick` est connue, pas après le drive. */
 const kickoffReveal = new KickoffReveal();
+const kickoffCards = new KickoffCards();
 
 function ballOnPitch(game: GameJson): Square | null {
   const coordinate = game.fieldModel?.ballCoordinate;
@@ -620,10 +632,13 @@ let seekGeneration = 0;
 let announcedWeather: WeatherBannerKey | null = null;
 let shownIndex = -1;
 let bannerRelease: (() => void) | null = null;
+let kickoffRelease: (() => void) | null = null;
 let turnoverRelease: (() => void) | null = null;
 let matchupRelease: (() => void) | null = null;
 /** Vrai pour le premier affichage d'un replay ou d'un direct : la carte domicile / extérieur précède le jeu. */
 let openingMatchup = false;
+/** Ouverture d'un replay : index du premier alignement, dont les cartons d'avant-match ont été sautés. -1 sinon. */
+let replayIntroIndex = -1;
 let finalCeremonyShown = false;
 let halfCeremonyShown = false;
 
@@ -632,6 +647,14 @@ function dismissWeatherBanner(): void {
   bannerRelease = null;
   release?.();
   const root = document.querySelector<HTMLElement>('#weather-banner');
+  if (root) root.hidden = true;
+}
+
+function dismissKickoffCard(): void {
+  const release = kickoffRelease;
+  kickoffRelease = null;
+  release?.();
+  const root = document.querySelector<HTMLElement>('#kickoff-card');
   if (root) root.hidden = true;
 }
 
@@ -928,6 +951,239 @@ function holdWeatherBanner(banner: WeatherBanner, generation: number): Promise<v
   });
 }
 
+/**
+ * L'ouverture est déjà sur le premier alignement. On rejoue quand même, dans l'ordre,
+ * les fans, la météo, le tirage et le choix de recevoir qui sont passés avant.
+ */
+async function presentReplayIntro(
+  commands: readonly ReplayCommand[],
+  endIndex: number,
+  game: GameJson,
+  generation: number,
+): Promise<void> {
+  const steps = kickoffCards.roll(commands, endIndex, game);
+  for (let cursor = 1; cursor <= steps.length; cursor += 1) {
+    if (generation !== seekGeneration) return;
+    const step = steps[cursor - 1];
+    if (!step) continue;
+    await presentKickoffCards(step.beforeWeather, generation);
+    if (generation !== seekGeneration) return;
+    const weather = weatherBannersForStep({
+      index: cursor,
+      jumped: false,
+      command: commands[cursor - 1] ?? null,
+      commands,
+      weather: game.fieldModel?.weather,
+      announcedKey: announcedWeather,
+    });
+    announcedWeather = weather.announcedKey;
+    await presentWeatherBanners(weather.banners, generation);
+    if (generation !== seekGeneration) return;
+    await presentKickoffCards(step.afterWeather, generation);
+  }
+}
+
+/** Fans avant le bandeau météo, le reste du coup d'envoi juste après. Clic, Échap ou Entrée passent. */
+async function presentKickoffCards(cards: readonly KickoffCard[], generation: number): Promise<void> {
+  for (const card of cards) {
+    if (generation !== seekGeneration) return;
+    await holdKickoffCard(card, generation);
+  }
+}
+
+function holdKickoffCard(card: KickoffCard, generation: number): Promise<void> {
+  const root = document.querySelector<HTMLElement>('#kickoff-card');
+  const stage = document.querySelector<HTMLElement>('#kickoff-card-stage');
+  if (!root || !stage || generation !== seekGeneration) return Promise.resolve();
+  const label = paintKickoffStage(stage, card);
+  const side = card.kind === 'event' || card.kind === 'receive' ? card.side : null;
+  if (side) root.dataset.side = side;
+  else delete root.dataset.side;
+  root.setAttribute('aria-label', label);
+  const art = stage.querySelector('img.kickoff-card-art');
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = 0;
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      if (art instanceof HTMLImageElement) {
+        art.removeEventListener('load', reveal);
+        art.removeEventListener('error', reveal);
+      }
+      root.removeEventListener('click', finish);
+      window.removeEventListener('keydown', onKey);
+      if (kickoffRelease === finish) {
+        kickoffRelease = null;
+        root.hidden = true;
+      }
+      resolve();
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' && event.key !== 'Enter') return;
+      event.preventDefault();
+      finish();
+    };
+    const reveal = (): void => {
+      if (art instanceof HTMLImageElement) {
+        art.removeEventListener('load', reveal);
+        art.removeEventListener('error', reveal);
+      }
+      if (settled || generation !== seekGeneration) {
+        finish();
+        return;
+      }
+      timer = window.setTimeout(finish, card.dwellMs);
+      root.hidden = false;
+      root.classList.remove('is-in');
+      void root.offsetWidth;
+      root.classList.add('is-in');
+      root.addEventListener('click', finish);
+      window.addEventListener('keydown', onKey);
+    };
+    kickoffRelease = finish;
+    if (art instanceof HTMLImageElement && !(art.complete && art.naturalWidth > 0)) {
+      art.addEventListener('load', reveal);
+      art.addEventListener('error', reveal);
+    } else reveal();
+  });
+}
+
+function paintKickoffStage(stage: HTMLElement, card: KickoffCard): string {
+  stage.replaceChildren();
+  if (card.kind === 'event') return paintKickoffEvent(stage, card);
+  if (card.kind === 'fans') return paintKickoffFans(stage, card);
+  if (card.kind === 'coin') return paintKickoffCoin(stage, card);
+  if (card.kind === 'receive') return paintKickoffReceive(stage, card);
+  if (card.kind === 'chef') return paintKickoffChef(stage, card);
+  if (card.kind === 'rookies') return paintKickoffRookies(stage, card);
+  return paintKickoffPrayer(stage, card);
+}
+
+function paintKickoffEvent(stage: HTMLElement, card: KickoffEventCard): string {
+  const title = terms(card.result);
+  appendKickoffDice(stage, card.roll);
+  if (card.image) {
+    const art = document.createElement('img');
+    art.className = 'kickoff-card-art';
+    art.alt = title;
+    art.src = card.image;
+    stage.append(art);
+  } else stage.append(kickoffText('p', 'kickoff-card-title', title));
+  if (card.outcome) stage.append(kickoffText('p', 'kickoff-card-outcome', card.outcome));
+  if (card.affected.length > 0) {
+    stage.append(kickoffText('p', 'kickoff-card-line', t('hud.masterchefSplash.dodgySnackAffectsP0', { p0: card.affected.join(', ') })));
+  }
+  for (const name of card.sentOff) {
+    stage.append(kickoffText('p', 'kickoff-card-line', t('hud.masterchefSplash.nameIsSentOff', { name })));
+  }
+  if (card.victims.length > 0) stage.append(kickoffText('p', 'kickoff-card-line', card.victims.join(', ')));
+  return card.outcome ? `${title}. ${card.outcome}` : title;
+}
+
+function paintKickoffFans(stage: HTMLElement, card: KickoffFansCard): string {
+  const title = t('tournaments.teamSheet.fanFactor');
+  stage.append(kickoffText('p', 'kickoff-card-title', title));
+  const row = document.createElement('div');
+  row.className = 'kickoff-fans';
+  row.append(kickoffFanColumn('home', card.homeCoach, card.home, card.leader === 'home'));
+  row.append(kickoffFanColumn('away', card.awayCoach, card.away, card.leader === 'away'));
+  stage.append(row);
+  const splash = card.leader === 'tie'
+    ? t('hud.fanSplash.fanFactorIsEven', { total: card.home.total })
+    : fanFactorLead(card);
+  stage.append(kickoffText('p', 'kickoff-card-line', splash));
+  return `${title}. ${splash}`;
+}
+
+function fanFactorLead(card: KickoffFansCard): string {
+  const leader = card.leader === 'home' ? card.homeCoach : card.awayCoach;
+  const other = card.leader === 'home' ? card.awayCoach : card.homeCoach;
+  return `${t('hud.fanSplash.p0Has', { p0: leader })} +${card.diff} ${t('hud.fanSplash.fanFactorOverP0', { p0: other })}`;
+}
+
+function kickoffFanColumn(
+  side: 'home' | 'away',
+  coach: string,
+  roll: KickoffFansCard['home'],
+  leader: boolean,
+): HTMLElement {
+  const column = document.createElement('div');
+  column.className = `kickoff-fan is-${side}`;
+  if (leader) column.dataset.leader = 'true';
+  column.append(kickoffText('p', 'kickoff-fan-coach', coach));
+  appendKickoffDice(column, [roll.roll]);
+  const math = t('hud.fansFansRoll', { fans: roll.fans, roll: roll.roll });
+  column.append(kickoffText('p', 'kickoff-card-line', `${math} ${roll.total}`));
+  return column;
+}
+
+function paintKickoffCoin(stage: HTMLElement, card: KickoffCoinCard): string {
+  const call = `${t('hud.coachCalls', { coach: card.coach })} ${coinSide(card.called)}`;
+  const verdict = `${card.coach} ${card.won ? t('hud.winsTheToss') : t('hud.losesTheToss')}`;
+  stage.append(kickoffText('p', 'kickoff-card-title', call));
+  stage.append(kickoffText('div', 'kickoff-coin', coinSide(card.result)));
+  stage.append(kickoffText('p', 'kickoff-card-outcome', `${coinSide(card.result)} — ${verdict}`));
+  return `${call}. ${verdict}`;
+}
+
+function paintKickoffReceive(stage: HTMLElement, card: KickoffReceiveCard): string {
+  const title = t('hud.yesnoCard.winnerWonTheToss', { winner: card.team });
+  const choice = t(card.receive ? 'hud.yesnoCard.receive' : 'hud.yesnoCard.kick');
+  stage.append(kickoffText('p', 'kickoff-card-title', title));
+  stage.append(kickoffText('p', 'kickoff-card-outcome', choice));
+  return `${title}. ${choice}`;
+}
+
+function paintKickoffChef(stage: HTMLElement, card: KickoffChefCard): string {
+  const title = t('hud.masterchefSplash.teamSMasterChef', { team: card.team, stolen: card.stolen });
+  stage.append(kickoffText('p', 'kickoff-card-title', title));
+  appendKickoffDice(stage, card.rolls);
+  return title;
+}
+
+function paintKickoffRookies(stage: HTMLElement, card: KickoffRookiesCard): string {
+  const title = t('hud.masterchefSplash.coachHiresAmountRiotous', { coach: card.coach, amount: card.amount });
+  stage.append(kickoffText('p', 'kickoff-card-title', title));
+  appendKickoffDice(stage, card.rolls);
+  return title;
+}
+
+function paintKickoffPrayer(stage: HTMLElement, card: KickoffPrayerCard): string {
+  const title = `${card.icon} ${terms(card.name)}`.trim();
+  stage.append(kickoffText('p', 'kickoff-card-title', title));
+  if (card.text) stage.append(kickoffText('p', 'kickoff-card-line', card.text));
+  for (const line of card.lines) stage.append(kickoffText('p', 'kickoff-card-line', line));
+  return card.text ? `${title}. ${card.text}` : title;
+}
+
+function coinSide(side: 'heads' | 'tails'): string {
+  return t(side === 'heads' ? 'hud.yesnoCard.heads' : 'hud.yesnoCard.tails');
+}
+
+function appendKickoffDice(parent: HTMLElement, values: readonly number[]): void {
+  const faces = values.filter(isD6FaceValue);
+  if (faces.length === 0) return;
+  const row = document.createElement('div');
+  row.className = 'kickoff-card-dice';
+  for (const value of faces) {
+    const face = document.createElement('img');
+    face.src = d6FaceUrl(value);
+    face.alt = String(value);
+    row.append(face);
+  }
+  parent.append(row);
+}
+
+function kickoffText(tag: 'p' | 'div', className: string, text: string): HTMLElement {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
 const TURNOVER_DWELL_MS = 2400;
 
 /** Bandeau de l'équipe qui vient de perdre son tour. Clic, Échap ou Entrée passent. */
@@ -991,6 +1247,7 @@ async function show(): Promise<void> {
   const generation = ++seekGeneration;
   silencePendingActionSounds();
   dismissWeatherBanner();
+  dismissKickoffCard();
   dismissTurnoverBanner();
   dismissMatchup();
   const opening = openingMatchup;
@@ -1012,6 +1269,8 @@ async function show(): Promise<void> {
     consumeBallTravel(null, true);
     ballBeforeThrow = null;
     kickoffReveal.reset();
+    kickoffCards.reset();
+    replayIntroIndex = -1;
     shownGame = null;
     applySkillBadges(null);
     showCoaches(null);
@@ -1071,6 +1330,7 @@ async function show(): Promise<void> {
     skipKick: kickSound === 'skip',
   });
   playBlitzSound(state, jumped);
+  const kickoffStep = kickoffCards.at(current.commands, index, state, jumped ? null : shownGame, jumped);
   shownGame = state;
   playerCards.refresh(state);
   showBlockDice(current.commands, index, state, jumped);
@@ -1104,8 +1364,19 @@ async function show(): Promise<void> {
     await presentMatchup(state, generation);
     if (generation !== seekGeneration) return;
   }
-  await presentWeatherBanners(weatherStep.banners, generation);
-  if (generation !== seekGeneration || !timeline) return;
+  const intro = replayIntroIndex >= 0 && index === replayIntroIndex;
+  replayIntroIndex = -1;
+  if (intro && index > 0) {
+    await presentReplayIntro(current.commands, index, state, generation);
+    if (generation !== seekGeneration || !timeline) return;
+  } else {
+    await presentKickoffCards(kickoffStep.beforeWeather, generation);
+    if (generation !== seekGeneration || !timeline) return;
+    await presentWeatherBanners(weatherStep.banners, generation);
+    if (generation !== seekGeneration || !timeline) return;
+    await presentKickoffCards(kickoffStep.afterWeather, generation);
+    if (generation !== seekGeneration || !timeline) return;
+  }
   const turnover = current.takeTurnoverBanner();
   if (turnover) {
     if (!jumped) playTurnoverSound();
@@ -1143,6 +1414,7 @@ async function openLoadedReplay(): Promise<void> {
   index = 0;
   await seekFirstLineup();
   openingMatchup = true;
+  replayIntroIndex = index;
   await show();
   if (!spectateMode) setPlaying(true);
 }
